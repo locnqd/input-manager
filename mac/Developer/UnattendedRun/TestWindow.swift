@@ -1,3 +1,4 @@
+import Actions
 import AppKit
 import ApplicationServices
 import Carbon.HIToolbox
@@ -10,6 +11,16 @@ struct TestWindow: Sendable {
 
   /// Why no key may be pressed now. Nil if all is well.
   func obstacle() -> String? {
+    Self.obstacle(on: Self.screenObstacle, in: windowObstacle)
+  }
+
+  /// Asking TextEdit takes time, and the screen can be locked meanwhile. So the
+  /// screen has the last word.
+  static func obstacle(on screen: () -> String?, in window: () -> String?) -> String? {
+    screen() ?? window() ?? screen()
+  }
+
+  private static func screenObstacle() -> String? {
     let session = CGSessionCopyCurrentDictionary() as? [String: Any] ?? [:]
     guard session["kCGSSessionOnConsoleKey"] as? Bool == true else {
       return "nobody is logged in at the screen"
@@ -18,13 +29,16 @@ struct TestWindow: Sendable {
       return "the screen is locked"
     }
     guard !IsSecureEventInputEnabled() else { return "a password field is open" }
+    return nil
+  }
+
+  private func windowObstacle() -> String? {
     guard let app = NSWorkspace.shared.frontmostApplication,
       app.bundleIdentifier == Self.textEdit
     else { return "TextEdit is not in front" }
     let element = AXUIElementCreateApplication(app.processIdentifier)
     guard let focused = Self.element(kAXFocusedWindowAttribute, of: element),
-      let address = Self.value(kAXDocumentAttribute, of: focused) as? String,
-      URL(string: address)?.resolvingSymlinksInPath() == file.resolvingSymlinksInPath()
+      isTestFile(Self.document(of: focused))
     else { return "the test window is not in front" }
     // The keys go where the whole system says the focus is.
     guard
@@ -66,7 +80,7 @@ struct TestWindow: Sendable {
 
   /// Quits TextEdit if the test window is its only one, and deletes the file.
   func close() {
-    if let app = Self.running, windowCount(of: app) == 1 {
+    if let app = Self.running, isOnlyTestFile(Self.openDocuments(of: app)) {
       app.terminate()
       // It writes the file once more on its way out.
       let deadline = Date.now + 5
@@ -75,12 +89,29 @@ struct TestWindow: Sendable {
     try? FileManager.default.removeItem(at: file)
   }
 
-  private func windowCount(of app: NSRunningApplication) -> Int? {
+  /// One entry for each window, nil if it shows no file. Any other window may
+  /// hold somebody's work.
+  func isOnlyTestFile(_ documents: [URL?]) -> Bool {
+    documents.count == 1 && isTestFile(documents[0])
+  }
+
+  private func isTestFile(_ document: URL?) -> Bool {
+    document?.resolvingSymlinksInPath() == file.resolvingSymlinksInPath()
+  }
+
+  private static func openDocuments(of app: NSRunningApplication) -> [URL?] {
     let element = AXUIElementCreateApplication(app.processIdentifier)
-    return (Self.value(kAXWindowsAttribute, of: element) as? [AXUIElement])?.count
+    let windows = value(kAXWindowsAttribute, of: element) as? [AXUIElement] ?? []
+    return windows.map(document)
+  }
+
+  private static func document(of window: AXUIElement) -> URL? {
+    (value(kAXDocumentAttribute, of: window) as? String).flatMap { URL(string: $0) }
   }
 
   private static func value(_ attribute: String, of element: AXUIElement) -> AnyObject? {
+    // Without a limit, a TextEdit that hangs would hold up the run.
+    guard AnswerLimit.isSet else { return nil }
     var value: CFTypeRef?
     AXUIElementCopyAttributeValue(element, attribute as CFString, &value)
     return value

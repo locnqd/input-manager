@@ -17,6 +17,8 @@ stop() { echo "NOT RUN: $1" >&2; exit 1; }
 nothing_runs() {
   ! pgrep -xq TextEdit || stop "TextEdit is open. Close it first."
   ! pgrep -xq InputManager || stop "Input Manager is running. Quit it first."
+  # It would answer the same gestures, and share the clipboard.
+  ! pgrep -xq MacGesture || stop "MacGesture is running. Quit it first."
 }
 nothing_runs
 
@@ -26,10 +28,6 @@ nothing_runs
 
 # The permission belongs to the app in this place. The tool takes the place for
 # the run, and the real app always gets it back.
-put() {
-  rm -rf "$installed"
-  ditto "$1" "$installed"
-}
 if [ -e "$installed" ]; then
   mkdir -p dist/before
   kept="dist/before/$(date +%Y-%m-%d_%H%M%S)"
@@ -38,9 +36,14 @@ if [ -e "$installed" ]; then
   echo "The app that was there is kept in $kept"
 fi
 mkdir -p "$HOME/Applications"
-trap 'put "dist/Input Manager.app"' EXIT
+clean_up() {
+  scripts/stand-in.sh out "$installed"
+  rm -rf dist/unattended-run
+}
+trap clean_up EXIT
 trap 'exit 130' INT TERM HUP
-put "dist/unattended-run/Input Manager.app"
+scripts/stand-in.sh in "$installed" "dist/Input Manager.app" \
+  "dist/unattended-run/Input Manager.app"
 
 # Through `open`, so that macOS asks for the permission of the app and not for
 # that of the terminal.

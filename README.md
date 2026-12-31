@@ -30,6 +30,8 @@ scripts/package-app.sh
 
 Open it, then choose "Open Privacy & Security…" in its menu and turn it on under "System & App Protection Override". Without this, macOS does not let it press keys. The app is signed ad hoc, so macOS asks again after each build, unless you name an identity of your own in `SIGNING_IDENTITY`.
 
+Switch off MacGesture and every other app for trackpad gestures first. Otherwise each gesture acts twice.
+
 ## Try the tests
 
 ```shell

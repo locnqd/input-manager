@@ -48,6 +48,10 @@ if [ -z "${SIGNING_IDENTITY:-}" ]; then
   echo "SIGNING_IDENTITY is not set, so the app is signed ad hoc."
   echo "macOS then takes every build for another app: grant the permission again each time."
 fi
-codesign --force --timestamp=none --sign "${SIGNING_IDENTITY:--}" "$app"
+codesign --force --options runtime --timestamp=none --sign "${SIGNING_IDENTITY:--}" "$app"
 codesign --verify --strict "$app"
+case "$(codesign --display --verbose "$app" 2>&1)" in
+  *flags=*runtime*) ;;
+  *) echo "The app is not signed with the hardened runtime." >&2 && exit 1 ;;
+esac
 echo "Built $app"
