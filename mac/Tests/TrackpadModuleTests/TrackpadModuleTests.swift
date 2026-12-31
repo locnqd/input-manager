@@ -1,4 +1,5 @@
 import DeveloperKit
+import Foundation
 import Host
 import InputCore
 import Synchronization
@@ -81,6 +82,84 @@ struct TrackpadModuleTests {
     bench.module.stop()
     #expect(!bench.player.isOpen)
     #expect(bench.touch(threeFingers) == nil)
+  }
+}
+
+struct ContactReaderTests {
+  /// Two records of 160 bytes. Where a record of the usual length would hold a
+  /// position, there is something else that looks like one.
+  private func points(seconds: Double) -> [Point] {
+    withUnsafeTemporaryAllocation(byteCount: 320, alignment: 8) { room in
+      room.initializeMemory(as: UInt8.self, repeating: 0)
+      for record in [0, 160] {
+        room.storeBytes(of: 7, toByteOffset: record, as: Int32.self)
+        room.storeBytes(of: seconds, toByteOffset: record + 8, as: Double.self)
+      }
+      let position = ContactReader.usualLength + ContactReader.positionAt
+      room.storeBytes(of: 0.5, toByteOffset: position, as: Float.self)
+      room.storeBytes(of: 0.5, toByteOffset: position + 4, as: Float.self)
+      var reader = ContactReader()
+      return reader.points(
+        in: RawTouch(
+          device: 1, contacts: UnsafeRawPointer(room.baseAddress), count: 2, seconds: seconds))
+    }
+  }
+
+  @Test func aRecordWithATimeIsMeasuredAndNeverGuessed() {
+    #expect(points(seconds: 3)[1].x.isNaN)
+  }
+
+  @Test func onlyARecordWithoutATimeIsTakenToBeOfTheUsualLength() {
+    #expect(points(seconds: 0)[1].x == 0.5)
+  }
+}
+
+/// The framework is told to start and stop, but has nothing to say about
+/// touches that are still on their way.
+@Suite(.serialized) struct DeviceListTests {
+  private final class MadeUpDevice: Sendable {}
+  private struct Devices {
+    weak var newest: MadeUpDevice?
+    var startResult: Int32 = 0
+    var calls: [String] = []
+  }
+  private static let devices = Mutex(Devices())
+
+  private func source(startResult: Int32) -> MultitouchSource {
+    Self.devices.withLock { $0 = Devices(startResult: startResult) }
+    return MultitouchSource {
+      MultitouchFramework(
+        createList: {
+          let device = MadeUpDevice()
+          DeviceListTests.devices.withLock { $0.newest = device }
+          return Unmanaged.passRetained([device] as CFArray)
+        },
+        register: { _, _ in DeviceListTests.devices.withLock { $0.calls.append("register") } },
+        unregister: { _, _ in DeviceListTests.devices.withLock { $0.calls.append("unregister") } },
+        start: { _, _ in DeviceListTests.devices.withLock { $0.startResult } },
+        stop: { _ in DeviceListTests.devices.withLock { $0.calls.append("stop") } })
+    }
+  }
+
+  private var deviceIsThere: Bool { Self.devices.withLock { $0.newest != nil } }
+
+  @Test func aDeviceThatWasStartedIsKeptForGood() throws {
+    do {
+      let source = source(startResult: 0)
+      try autoreleasepool { try source.start { _ in } }
+      source.stop()
+    }
+    #expect(deviceIsThere)
+    #expect(Self.devices.withLock { $0.calls } == ["register", "unregister", "stop"])
+  }
+
+  /// A Mac without a trackpad is asked every 5 seconds.
+  @Test func aDeviceThatNeverStartedIsNot() {
+    let source = source(startResult: 1)
+    _ = autoreleasepool {
+      #expect(throws: ModuleProblem("No trackpad found")) { try source.start { _ in } }
+    }
+    #expect(!deviceIsThere)
   }
 }
 
