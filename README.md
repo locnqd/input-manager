@@ -2,7 +2,7 @@
 
 A macOS menu bar app for trackpad gestures and mouse scrolling, built from modules that run only when they are switched on.
 
-**Work in progress: there is nothing to install yet.** So far there is the part that recognises gestures, with its tests. The app around it comes next. It will need macOS 27 or later.
+**Work in progress: there is no download yet.** You can build the app yourself. It turns trackpad gestures into actions, with fixed settings. A settings window and mouse scrolling come later. It needs macOS 27 or later.
 
 ## How it is built
 
@@ -18,11 +18,19 @@ trackpad, mouse  ->  Host  ->  Rust core  ->  Host  ->  keys, clicks, scrolling
 |---|---|
 | [`core/`](core) | The core, in Rust |
 | [`mac/`](mac) | The macOS side, in Swift |
-| [`docs/`](docs/README.md) | [How touches become actions](docs/dev/explanation/how-touches-become-actions.md), and why things are as they are |
+| [`docs/`](docs/README.md) | [How touches become actions](docs/dev/explanation/how-touches-become-actions.md), [how the app fits together](docs/dev/explanation/how-the-app-fits-together.md), and why things are as they are |
+
+## Build it
+
+You need Rust and Xcode 27. The app ends up in `dist/`:
+
+```shell
+scripts/package-app.sh
+```
+
+Open it, then choose "Open Privacy & Security…" in its menu and turn it on under "System & App Protection Override". Without this, macOS does not let it press keys. The app is signed ad hoc, so macOS asks again after each build, unless you name an identity of your own in `SIGNING_IDENTITY`.
 
 ## Try the tests
-
-You need Rust and Xcode 27.
 
 ```shell
 cargo test --manifest-path core/Cargo.toml

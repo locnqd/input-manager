@@ -1,0 +1,53 @@
+#!/bin/sh
+# Builds "Input Manager.app" into dist/ and signs it.
+#
+#   scripts/package-app.sh
+#   SIGNING_IDENTITY="NAME OR HASH" scripts/package-app.sh
+#
+# With --unattended-run, the bundle holds the developer tool of that name in
+# place of the app: see docs/dev/how-to/run-unattended.md.
+set -eu
+cd "$(dirname "$0")/.."
+
+product=InputManager
+folder=dist
+case "${1:-}" in
+  "") ;;
+  --unattended-run) product=unattended-run folder=dist/unattended-run ;;
+  *) echo "usage: scripts/package-app.sh [--unattended-run]" >&2 && exit 1 ;;
+esac
+app="$folder/Input Manager.app"
+version=$(sed -n 's/^version = "\(.*\)"$/\1/p' core/Cargo.toml)
+
+cargo build --release --manifest-path core/Cargo.toml
+swift build --package-path mac --configuration release --product "$product"
+binary="$(swift build --package-path mac --configuration release --show-bin-path)/$product"
+
+rm -rf "$app"
+mkdir -p "$app/Contents/MacOS"
+cp "$binary" "$app/Contents/MacOS/InputManager"
+cat > "$app/Contents/Info.plist" <<END
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<plist version="1.0">
+<dict>
+  <key>CFBundleIdentifier</key><string>io.github.locnqd.input-manager</string>
+  <key>CFBundleName</key><string>Input Manager</string>
+  <key>CFBundleExecutable</key><string>InputManager</string>
+  <key>CFBundlePackageType</key><string>APPL</string>
+  <key>CFBundleShortVersionString</key><string>$version</string>
+  <key>CFBundleVersion</key><string>$version</string>
+  <key>LSMinimumSystemVersion</key><string>27.0</string>
+  <key>LSUIElement</key><true/>
+</dict>
+</plist>
+END
+plutil -lint -s "$app/Contents/Info.plist"
+
+if [ -z "${SIGNING_IDENTITY:-}" ]; then
+  echo "SIGNING_IDENTITY is not set, so the app is signed ad hoc."
+  echo "macOS then takes every build for another app: grant the permission again each time."
+fi
+codesign --force --timestamp=none --sign "${SIGNING_IDENTITY:--}" "$app"
+codesign --verify --strict "$app"
+echo "Built $app"

@@ -17,4 +17,4 @@ modules  ->  Host  ->  Rust core  ->  Host  ->  action queue or scroll gate
 **What follows:**
 - Easier: to follow one gesture, read one path from left to right.
 - Harder: the Host must stay thin. Reasoning belongs in the core: a module that needs its own adds one file there.
-- The Host is not written yet. This page binds it.
+- How it works: [How the app fits together](../dev/explanation/how-the-app-fits-together.md).

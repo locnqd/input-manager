@@ -1,0 +1,55 @@
+#!/bin/sh
+# Tries the app with real keys: made-up touches go through the whole app and
+# type into one empty TextEdit window. Takes about a minute. Hands off meanwhile.
+#
+#   SIGNING_IDENTITY="NAME OR HASH" scripts/try-live.sh
+#
+# docs/dev/how-to/run-unattended.md says what you need and what it does.
+set -eu
+cd "$(dirname "$0")/.."
+
+: "${SIGNING_IDENTITY:?set it to the identity that the permission was granted to}"
+installed="$HOME/Applications/Input Manager.app"
+touches="$PWD/mac/Developer/UnattendedRun/touches.jsonl"
+log=$(mktemp -d)
+
+stop() { echo "NOT RUN: $1" >&2; exit 1; }
+nothing_runs() {
+  ! pgrep -xq TextEdit || stop "TextEdit is open. Close it first."
+  ! pgrep -xq InputManager || stop "Input Manager is running. Quit it first."
+}
+nothing_runs
+
+scripts/package-app.sh
+scripts/package-app.sh --unattended-run
+nothing_runs
+
+# The permission belongs to the app in this place. The tool takes the place for
+# the run, and the real app always gets it back.
+put() {
+  rm -rf "$installed"
+  ditto "$1" "$installed"
+}
+if [ -e "$installed" ]; then
+  mkdir -p dist/before
+  kept="dist/before/$(date +%Y-%m-%d_%H%M%S)"
+  mkdir "$kept"
+  ditto "$installed" "$kept/Input Manager.app"
+  echo "The app that was there is kept in $kept"
+fi
+mkdir -p "$HOME/Applications"
+trap 'put "dist/Input Manager.app"' EXIT
+trap 'exit 130' INT TERM HUP
+put "dist/unattended-run/Input Manager.app"
+
+# Through `open`, so that macOS asks for the permission of the app and not for
+# that of the terminal.
+run() {
+  open -n -W --stdout "$log/$1" --stderr "$log/$1" "$installed" --args "$1" "$touches"
+  echo "== $1"
+  cat "$log/$1"
+  grep -q '^RESULT: passed$' "$log/$1"
+}
+
+run guard || stop "the guard did not hold. No other part was tried."
+run live-with-clipboard || exit 1
