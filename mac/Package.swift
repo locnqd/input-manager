@@ -35,7 +35,9 @@ let package = Package(
     // For developers only. The app never contains any of it.
     .target(
       name: "DeveloperKit",
-      dependencies: ["Host", "TrackpadModule", "ScrollGate", "Actions", "InputCore"],
+      dependencies: [
+        "Host", "TrackpadModule", "MouseModule", "ScrollGate", "Actions", "InputCore",
+      ],
       path: "Developer/Kit"),
     .executableTarget(
       name: "list-actions-through-host", dependencies: ["DeveloperKit", "Host", "InputCore"],
@@ -46,7 +48,10 @@ let package = Package(
       path: "Developer/MeasureScrolling"),
     .executableTarget(
       name: "unattended-run",
-      dependencies: ["DeveloperKit", "Host", "TrackpadModule", "Actions", "InputCore"],
+      dependencies: [
+        "DeveloperKit", "Host", "TrackpadModule", "MouseModule", "ScrollGate", "Actions",
+        "InputCore",
+      ],
       path: "Developer/UnattendedRun", exclude: ["touches.jsonl"]),
 
     .testTarget(name: "InputCoreTests", dependencies: ["InputCore"]),
@@ -62,6 +67,6 @@ let package = Package(
     .testTarget(name: "AppTests", dependencies: ["InputManager", "Host"]),
     .testTarget(
       name: "UnattendedRunTests",
-      dependencies: ["unattended-run", "DeveloperKit", "Actions", "InputCore"]),
+      dependencies: ["unattended-run", "DeveloperKit", "ScrollGate", "Actions", "InputCore"]),
   ]
 )

@@ -1,4 +1,5 @@
 import CoreGraphics
+import MouseModule
 import ScrollGate
 import Synchronization
 
@@ -23,6 +24,13 @@ extension CGEvent {
       value: Int64(isMomentum ? CGMomentumScrollPhase.continuous.rawValue : 2))
     return event
   }
+}
+
+/// "Natural scrolling" is on, whatever the Mac is set to.
+public final class AlwaysNatural: ScrollDirection {
+  public init() {}
+  public func watch(_ tell: @escaping @Sendable (Bool) -> Void) { tell(true) }
+  public func stop() {}
 }
 
 /// Stands in for the event tap of macOS. The scrolling of the Mac is not

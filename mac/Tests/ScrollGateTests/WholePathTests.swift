@@ -8,11 +8,6 @@ import ScrollGate
 import Synchronization
 import Testing
 
-private final class NaturalScrolling: ScrollDirection {
-  func watch(_ tell: @escaping @Sendable (Bool) -> Void) { tell(true) }
-  func stop() {}
-}
-
 private final class Hang: Sendable {
   private let begun = DispatchSemaphore(value: 0)
   private let over = DispatchSemaphore(value: 0)
@@ -63,7 +58,7 @@ private struct PathBench {
       scrollGate: ScrollGate(clock: clock, makeTap: { MadeUpTap(player: scrolling) }),
       statusChanged: { new in status.latest.withLock { $0 = new } })
     await host.register(PlayedTouches(player: touches, needs: .heldBack))
-    await host.register(MouseModule(direction: NaturalScrolling()), isOn: mouse)
+    await host.register(MouseModule(direction: AlwaysNatural()), isOn: mouse)
     await host.setEnabled(true)
     host.settle()
     // The Host leaves out fingers that were down before.
