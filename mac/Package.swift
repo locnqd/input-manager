@@ -15,6 +15,8 @@ let package = Package(
         .unsafeFlags([Context.packageDirectory + "/../core/target/release/libinput_core.a"])
       ]
     ),
+    // The settings file. It knows nothing about what the settings mean.
+    .target(name: "SettingsStorage"),
     // Stands between the modules, the core and the actions.
     .target(name: "Host", dependencies: ["InputCore"]),
     .target(
@@ -55,6 +57,7 @@ let package = Package(
       path: "Developer/UnattendedRun", exclude: ["touches.jsonl"]),
 
     .testTarget(name: "InputCoreTests", dependencies: ["InputCore"]),
+    .testTarget(name: "SettingsStorageTests", dependencies: ["SettingsStorage"]),
     .testTarget(name: "HostTests", dependencies: ["Host", "DeveloperKit", "InputCore"]),
     .testTarget(name: "ActionsTests", dependencies: ["Actions", "InputCore"]),
     .testTarget(
