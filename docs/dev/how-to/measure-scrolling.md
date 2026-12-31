@@ -25,8 +25,10 @@ On 2027-01-01, in ms:
 | | Busy | 0.0001 | 0.0006 | 0.0073 |
 | GitHub's machine | Idle | 0.0018 | 0.0687 | 0.3967 |
 | | Busy | 0.0011 | 0.0195 | 0.0586 |
+| The same, a later run | Idle | 0.0020 | 0.0742 | 0.7117 |
+| | Busy | 0.0015 | 0.0322 | 0.1580 |
 
-The worst differs from run to run: on the same Mac it had been 0.0023 idle and 0.0048 busy before. The worst of all, 0.3967 ms, came while nothing else happened. GitHub's machine is shared with others. That may be why, but nobody looked into it.
+The worst differs from run to run: on the same Mac it had been 0.0023 idle and 0.0048 busy before. The worst of these, 0.7117 ms, came while nothing else happened. GitHub's machine is shared with others. That may be why, but nobody looked into it.
 
 ## What it does not show
 How long macOS itself needs to bring an event to the gate and on to the app. `scripts/try-live.sh scrolling` measures that with the real gate, see [run unattended](run-unattended.md).
