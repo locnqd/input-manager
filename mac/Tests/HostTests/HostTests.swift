@@ -1,1 +1,220 @@
+import DeveloperKit
+import InputCore
+import Synchronization
 import Testing
+
+@testable import Host
+
+/// Every test here has its own time, so none of them waits.
+struct SwitchingTests {
+  @Test func nothingIsOpenUntilTheHostIsEnabled() async {
+    let bench = Bench()
+    await bench.host.register(PlayedTouches(player: bench.player))
+    #expect(!bench.player.isOpen)
+    await bench.host.setEnabled(true)
+    #expect(bench.player.isOpen)
+  }
+
+  @Test func aModuleThatIsOffHoldsNothing() async {
+    let bench = await Bench.running()
+    bench.tap(fingers: 4, atMs: 1000)
+    #expect(bench.clock.ringsAtMs != nil)
+
+    await bench.host.setModule("played", isOn: false)
+    #expect(!bench.player.isOpen)
+    #expect(bench.clock.ringsAtMs == nil)
+    #expect(await bench.host.scrollBlock == .nothing)
+    #expect(await !bench.host.hasCore)
+
+    // The tap that waited is gone, also after the module is on again.
+    await bench.host.setModule("played", isOn: true)
+    bench.clock.advance(toMs: 5000)
+    #expect(bench.actions.isEmpty)
+  }
+
+  @Test func disablingClosesTheModuleAndEnablingOpensItAgain() async {
+    let bench = await Bench.running()
+    await bench.host.setEnabled(false)
+    #expect(!bench.player.isOpen)
+    await bench.host.setEnabled(true)
+    #expect(bench.player.timesStarted == 2)
+  }
+
+  @Test func shutDownHasClosedEverythingWhenItReturns() async {
+    let bench = await Bench.running()
+    bench.host.shutDown()
+    #expect(!bench.player.isOpen)
+  }
+
+  @Test func aModuleThatCannotStartSaysWhy() async {
+    let bench = Bench()
+    await bench.host.register(BrokenModule())
+    await bench.host.setEnabled(true)
+    #expect(bench.status?.modules.first?.problem == ModuleProblem("No device"))
+  }
+
+  @Test func aLateEventOfAnEarlierRunIsIgnored() async {
+    let bench = Bench()
+    let sends = Mutex<[Send]>([])
+    await bench.host.register(LeakyModule { send in sends.withLock { $0.append(send) } })
+    await bench.host.setEnabled(true)
+    await bench.host.restartModules()
+
+    let (old, new) = sends.withLock { ($0[0], $0[1]) }
+    let touch = ModuleEvent.touch(bench.report(fingers: 3, atMs: 1000))
+    old.send(touch)
+    bench.host.settle()
+    #expect(await !bench.host.hasCore)
+    new.send(touch)
+    bench.host.settle()
+    #expect(await bench.host.hasCore)
+  }
+}
+
+struct EventTests {
+  @Test func aTapThatWaitsRunsWhenTheTimerRings() async {
+    let bench = await Bench.running()
+    bench.tap(fingers: 4, atMs: 1000)
+    #expect(bench.actions.isEmpty)
+    bench.clock.advance(toMs: 1072 + 349)
+    #expect(bench.actions.isEmpty)
+    bench.clock.advance(toMs: 1072 + 351)
+    #expect(bench.actions == ["tap 4F x1 -> copy"])
+  }
+
+  @Test func dataThatCannotBeTrueSwitchesTheModuleOff() async {
+    let bench = await Bench.running()
+    for step in 0..<3 {
+      bench.player.touch(
+        TouchReport(
+          atMs: 1000 + Double(step) * 8, device: 1, fingers: 1,
+          points: [Point(x: .nan, y: .nan)]))
+    }
+    bench.host.settle()
+    #expect(!bench.player.isOpen)
+    #expect(
+      bench.status?.modules.first?.problem == ModuleProblem("Touch data is not usable"))
+
+    // The user can try it again.
+    await bench.host.setModule("played", isOn: true)
+    #expect(bench.player.isOpen)
+    #expect(bench.status?.modules.first?.problem == nil)
+  }
+}
+
+/// Whoever lets go of a core frees scrolling first, and keeps the touch that is
+/// going on away from the next one.
+struct NewCoreTests {
+  @Test func otherSettingsFreeScrollingAtOnce() async {
+    let bench = await Bench.running()
+    bench.swipeUp(fingers: 4, atMs: 1000)
+    #expect(await bench.host.scrollBlock == .momentum)
+
+    // Within the time in which the page would still roll on.
+    bench.clock.advance(toMs: 1200)
+    var settings = Bench.settings
+    settings.block_scroll_during_swipes = false
+    let other = settings
+    await bench.host.replaceCore { try GestureCore(settings: other) }
+    #expect(await bench.host.scrollBlock == .nothing)
+    #expect(bench.clock.ringsAtMs == nil)
+
+    bench.swipeUp(fingers: 4, atMs: 1400)
+    #expect(await bench.host.scrollBlock == .nothing)
+  }
+
+  /// To the new core this would look like a tap of 30 ms.
+  @Test(arguments: ["other settings", "a fault"])
+  func theRestOfATouchRunsNothing(after reason: String) async {
+    let failure = Failure()
+    let bench = await Bench.running(failure: failure)
+    for ms in stride(from: 1000.0, to: 1400, by: 8) { bench.touch(fingers: 3, atMs: ms) }
+
+    if reason == "a fault" {
+      failure.isDue = true
+      bench.touch(fingers: 3, atMs: 1400)
+    } else {
+      await bench.host.replaceCore { try GestureCore(settings: Bench.settings) }
+    }
+    bench.touch(fingers: 3, atMs: 1408)
+    bench.touch(fingers: 2, atMs: 1438)
+    bench.touch(fingers: 0, atMs: 1446)
+    bench.clock.advance(toMs: 3000)
+    #expect(bench.actions.isEmpty)
+
+    bench.tap(fingers: 3, atMs: 3000)
+    #expect(bench.actions == ["tap 3F x1 -> search_google"])
+  }
+
+  @Test func fingersThatWereDownWhenTheModuleStartedRunNothing() async {
+    let bench = Bench()
+    await bench.host.register(PlayedTouches(player: bench.player))
+    bench.clock.advance(toMs: 1000)
+    await bench.host.setEnabled(true)
+    bench.tap(fingers: 3, atMs: 1050)
+    #expect(bench.actions.isEmpty)
+    bench.tap(fingers: 3, atMs: 1600)
+    #expect(bench.actions.count == 1)
+  }
+
+  @Test func aTouchWhoseEndNeverCameIsForgotten() async {
+    let bench = await Bench.running()
+    bench.touch(fingers: 3, atMs: 1000)
+    await bench.host.replaceCore { try GestureCore(settings: Bench.settings) }
+    bench.tap(fingers: 3, atMs: 2100)
+    #expect(bench.actions.count == 1)
+  }
+
+  @Test func anotherTrackpadIsNotLeftOut() async {
+    let bench = await Bench.running()
+    bench.touch(fingers: 3, atMs: 1000)
+    await bench.host.replaceCore { try GestureCore(settings: Bench.settings) }
+    bench.tap(fingers: 3, atMs: 1010, device: 2)
+    #expect(bench.actions.count == 1)
+  }
+}
+
+struct FaultTests {
+  @Test func afterAFaultScrollingIsFreeAndTheNextTouchWorks() async {
+    let failure = Failure()
+    let bench = await Bench.running(failure: failure)
+    bench.swipeUp(fingers: 4, atMs: 1000)
+    bench.actions = []
+    #expect(await bench.host.scrollBlock == .momentum)
+
+    failure.isDue = true
+    bench.touch(fingers: 1, atMs: 1300)
+    #expect(await bench.host.scrollBlock == .nothing)
+    #expect(bench.player.isOpen)
+    bench.touch(fingers: 0, atMs: 1308)
+
+    bench.tap(fingers: 3, atMs: 1400)
+    #expect(bench.actions == ["tap 3F x1 -> search_google"])
+  }
+
+  @Test func threeFaultsWithinAMinuteSwitchTheModuleOff() async {
+    let failure = Failure()
+    let bench = await Bench.running(failure: failure)
+    for (count, ms) in [1000.0, 20_000, 59_000].enumerated() {
+      #expect(bench.player.isOpen, "after \(count) faults")
+      bench.clock.advance(toMs: ms)
+      failure.isDue = true
+      bench.tap(fingers: 3, atMs: ms)
+    }
+    #expect(!bench.player.isOpen)
+    #expect(
+      bench.status?.modules.first?.problem == ModuleProblem("Stopped after repeated faults"))
+    #expect(bench.actions.isEmpty)
+  }
+
+  @Test func faultsFarApartDoNot() async {
+    let failure = Failure()
+    let bench = await Bench.running(failure: failure)
+    for ms in stride(from: 1000.0, to: 400_000, by: 31_000) {
+      bench.clock.advance(toMs: ms)
+      failure.isDue = true
+      bench.tap(fingers: 3, atMs: ms)
+    }
+    #expect(bench.player.isOpen)
+  }
+}

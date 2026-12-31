@@ -42,9 +42,11 @@ let package = Package(
     .testTarget(name: "HostTests", dependencies: ["Host", "DeveloperKit", "InputCore"]),
     .testTarget(name: "ActionsTests", dependencies: ["Actions", "InputCore"]),
     .testTarget(
-      name: "TrackpadModuleTests", dependencies: ["TrackpadModule", "DeveloperKit", "Host"]),
+      name: "TrackpadModuleTests",
+      dependencies: ["TrackpadModule", "DeveloperKit", "Host", "InputCore"]),
     .testTarget(name: "AppTests", dependencies: ["InputManager", "Host"]),
     .testTarget(
-      name: "UnattendedRunTests", dependencies: ["unattended-run", "Actions", "InputCore"]),
+      name: "UnattendedRunTests",
+      dependencies: ["unattended-run", "DeveloperKit", "Actions", "InputCore"]),
   ]
 )

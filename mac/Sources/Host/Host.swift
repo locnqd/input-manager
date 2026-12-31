@@ -43,6 +43,8 @@ public actor Host {
   private var timer: (any HostTimer)?
   private var wakeAtMs: Double?
 
+  var hasCore: Bool { core != nil }
+
   /// What the scroll gate has to hold back.
   private(set) var scrollBlock = ScrollBlock.nothing
 
