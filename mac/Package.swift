@@ -19,9 +19,18 @@ let package = Package(
     .target(name: "SettingsStorage"),
     // Stands between the modules, the core and the actions.
     .target(name: "Host", dependencies: ["InputCore", "SettingsStorage"]),
+    // What a module hands to the app: itself, its settings and its page.
+    .target(name: "ModuleKit", dependencies: ["Host", "InputCore", "SettingsStorage", "Actions"]),
     .target(
-      name: "TrackpadModule", dependencies: ["Host", "InputCore"], path: "Sources/Modules/Trackpad"),
-    .target(name: "MouseModule", dependencies: ["Host"], path: "Sources/Modules/Mouse"),
+      name: "TrackpadModule",
+      dependencies: ["ModuleKit", "Host", "InputCore", "SettingsStorage", "Actions"],
+      path: "Sources/Modules/Trackpad"),
+    .target(
+      name: "MouseModule", dependencies: ["ModuleKit", "Host", "SettingsStorage"],
+      path: "Sources/Modules/Mouse"),
+    // Reads the settings of MacGesture, for the first start.
+    .target(
+      name: "OldApp", dependencies: ["TrackpadModule", "InputCore", "Actions"]),
     // The one place that scroll events go through.
     .target(name: "ScrollGate", dependencies: ["Host", "InputCore"]),
     // Keys, clicks, clipboard, links.
@@ -30,7 +39,8 @@ let package = Package(
     .executableTarget(
       name: "InputManager",
       dependencies: [
-        "Host", "TrackpadModule", "MouseModule", "ScrollGate", "Actions", "InputCore",
+        "Host", "ModuleKit", "TrackpadModule", "MouseModule", "OldApp", "SettingsStorage",
+        "ScrollGate", "Actions", "InputCore",
       ],
       path: "Sources/App"),
 

@@ -46,7 +46,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
       log: { log.info("\($0, privacy: .public)") })
     self.host = host
     Task {
-      await host.register(TrackpadModule(holdsBackScrolling: settings.mayHoldBackScrolling))
+      await host.register(TrackpadModule())
       await host.register(MouseModule(), isOn: false)
     }
 

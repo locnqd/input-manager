@@ -45,7 +45,9 @@ public struct SettingsFile: Sendable {
     } catch CocoaError.fileReadNoSuchFile, CocoaError.fileNoSuchFile {
       return .nothing
     } catch {
-      return .outOfReach(error.localizedDescription)
+      let cause = (error as NSError).userInfo[NSUnderlyingErrorKey] as? POSIXError
+      return .outOfReach(
+        cause.map { String(cString: strerror($0.code.rawValue)) } ?? error.localizedDescription)
     }
     guard data.count <= Self.mostBytes,
       let settings = try? JSONDecoder().decode(SettingsSection.self, from: data)

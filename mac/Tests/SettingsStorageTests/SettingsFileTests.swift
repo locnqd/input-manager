@@ -27,7 +27,7 @@ final class SettingsFileTests {
       FileManager.default.attributesOfItem(atPath: url.path)[.posixPermissions] as? Int)
   }
   private func keeper(first: () -> SettingsSection = { SettingsSection() }) -> SettingsKeeper {
-    SettingsKeeper(file: file, first: first)
+    SettingsKeeper(file: file, defaults: section("default", 1), first: first)
   }
   private func section(_ name: String, _ value: Double) -> SettingsSection {
     var section = SettingsSection()
@@ -66,7 +66,7 @@ final class SettingsFileTests {
       Issue.record("not seen as broken")
       return
     }
-    #expect(keeper.settings == SettingsSection())
+    #expect(keeper.settings == section("default", 1))
     #expect(keeper.trouble == nil)
     #expect(names == [name, "settings.json"].sorted())
     #expect(try String(contentsOf: folder.appending(path: name), encoding: .utf8) == broken)
@@ -96,7 +96,7 @@ final class SettingsFileTests {
     try put(newer)
     var keeper = keeper()
     #expect(keeper.trouble == .newerFile)
-    #expect(keeper.settings == SettingsSection())
+    #expect(keeper.settings == section("default", 1))
     keeper.change(to: section("a", 1))
     #expect(keeper.settings == section("a", 1), "the change counts")
     #expect(text == newer)
@@ -117,10 +117,7 @@ final class SettingsFileTests {
     try put(#"{"a": 5}"#)
     chmod(file.url.path, 0)
     var keeper = keeper()
-    guard case .cannotRead = keeper.trouble else {
-      Issue.record("no trouble: \(String(describing: keeper.trouble))")
-      return
-    }
+    #expect(keeper.trouble == .cannotRead("Permission denied"))
     keeper.change(to: section("a", 1))
     chmod(file.url.path, 0o600)
     #expect(text == #"{"a": 5}"#)

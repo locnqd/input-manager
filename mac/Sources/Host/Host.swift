@@ -110,6 +110,12 @@ extension Host {
     update()
   }
 
+  /// After the scroll gate gave up.
+  public func openScrollGateAgain() {
+    scrollProblem = nil
+    update()
+  }
+
   /// Goes on with other settings from now on, without a restart. First what was
   /// begun leads to nothing: scrolling is free, and what waits is dropped. The
   /// changes are made in the order of the calls.
@@ -175,7 +181,8 @@ extension Host {
     updateGate()
     let modules = slots.map {
       HostStatus.Module(
-        id: $0.module.id, title: $0.module.title, isOn: $0.isOn, problem: $0.problem)
+        id: $0.module.id, title: $0.module.title, isOn: $0.isOn, problem: $0.problem,
+        changesScrolling: !$0.scrollNeeds.isEmpty)
     }
     let status = HostStatus(
       isEnabled: isEnabled, modules: modules, scrollProblem: scrollProblem)

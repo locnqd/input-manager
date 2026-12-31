@@ -47,8 +47,7 @@ public enum SettingsFile {
   }
 
   private static func action(named name: String) throws -> Action {
-    let known = (0...Int32.max).lazy.map { Action(rawValue: $0) }.prefix { $0.name != nil }
-    guard let action = known.first(where: { $0.name == name }) else {
+    guard let action = Action(named: name) else {
       throw Recording.Problem(description: "unknown action \(name)")
     }
     return action

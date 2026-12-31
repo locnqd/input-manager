@@ -22,11 +22,11 @@ public struct SettingsKeeper: Sendable {
   public private(set) var trouble: Trouble?
   private let file: SettingsFile
 
-  /// `first` makes the settings for the very first start. It is not called
-  /// otherwise.
-  public init(file: SettingsFile, first: () -> SettingsSection) {
+  /// `defaults` count when there is a file that cannot be used. `first` makes
+  /// the settings for the very first start, and is not called otherwise.
+  public init(file: SettingsFile, defaults: SettingsSection, first: () -> SettingsSection) {
     self.file = file
-    settings = SettingsSection()
+    settings = defaults
     switch file.read() {
     case .settings(let settings):
       self.settings = settings
