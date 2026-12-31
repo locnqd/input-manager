@@ -165,6 +165,15 @@ struct NewCoreTests {
     #expect(bench.actions.count == 1)
   }
 
+  /// Many real touches begin with all fingers at once, so that alone does not
+  /// show that they were down before.
+  @Test func fingersThatLandTogetherOnANewCoreCount() async {
+    let bench = await Bench.running()
+    await bench.host.replaceCore { try GestureCore(settings: Bench.settings) }
+    bench.tap(fingers: 3, atMs: 1000)
+    #expect(bench.actions.count == 1)
+  }
+
   @Test func anotherTrackpadIsNotLeftOut() async {
     let bench = await Bench.running()
     bench.touch(fingers: 3, atMs: 1000)
