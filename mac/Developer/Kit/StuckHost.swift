@@ -9,10 +9,15 @@ public final class StuckModule: Module {
   public let id = "stuck"
   public let title = "Stuck"
   private let ms: Double
+  private let begins: @Sendable () -> Void
 
-  public init(forMs ms: Double) { self.ms = ms }
+  public init(forMs ms: Double, begins: @escaping @Sendable () -> Void = {}) {
+    self.ms = ms
+    self.begins = begins
+  }
 
   public func start(sending _: @escaping @Sendable (ModuleEvent) -> Void) throws(ModuleProblem) {
+    begins()
     Thread.sleep(forTimeInterval: ms / 1000)
   }
   public func stop() {}

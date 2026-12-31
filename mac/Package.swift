@@ -41,6 +41,10 @@ let package = Package(
       name: "list-actions-through-host", dependencies: ["DeveloperKit", "Host", "InputCore"],
       path: "Developer/ListActions"),
     .executableTarget(
+      name: "measure-scrolling",
+      dependencies: ["DeveloperKit", "Host", "ScrollGate", "Actions", "InputCore"],
+      path: "Developer/MeasureScrolling"),
+    .executableTarget(
       name: "unattended-run",
       dependencies: ["DeveloperKit", "Host", "TrackpadModule", "Actions", "InputCore"],
       path: "Developer/UnattendedRun", exclude: ["touches.jsonl"]),
