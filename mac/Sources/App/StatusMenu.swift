@@ -7,6 +7,7 @@ final class StatusMenu: NSObject, NSMenuDelegate {
 
   private let item = NSStatusBar.system.statusItem(withLength: NSStatusItem.squareLength)
   private let obey: (MenuCommand) -> Void
+  private var note: NSPopover?
   private var commands: [MenuCommand] = []
 
   init(obey: @escaping (MenuCommand) -> Void) {
@@ -26,7 +27,33 @@ final class StatusMenu: NSObject, NSMenuDelegate {
     item.menu?.items = content.lines.map(menuItem)
   }
 
+  /// Shows a note below the icon. It takes no keys away from the app in front,
+  /// and goes with the next click.
+  func tell(_ text: String) {
+    guard let button = item.button else { return }
+    let label = NSTextField(wrappingLabelWithString: text)
+    label.preferredMaxLayoutWidth = 300
+    label.translatesAutoresizingMaskIntoConstraints = false
+    let view = NSView()
+    view.addSubview(label)
+    NSLayoutConstraint.activate([
+      label.widthAnchor.constraint(equalToConstant: 300),
+      label.topAnchor.constraint(equalTo: view.topAnchor, constant: 14),
+      label.bottomAnchor.constraint(equalTo: view.bottomAnchor, constant: -14),
+      label.leadingAnchor.constraint(equalTo: view.leadingAnchor, constant: 14),
+      label.trailingAnchor.constraint(equalTo: view.trailingAnchor, constant: -14),
+    ])
+    let controller = NSViewController()
+    controller.view = view
+    let note = NSPopover()
+    note.behavior = .transient
+    note.contentViewController = controller
+    note.show(relativeTo: button.bounds, of: button, preferredEdge: .minY)
+    self.note = note
+  }
+
   func menuWillOpen(_: NSMenu) {
+    note?.close()
     willOpen()
   }
 

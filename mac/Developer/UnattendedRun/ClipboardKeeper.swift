@@ -11,10 +11,8 @@ struct ClipboardKeeper {
   /// not everything could be given back.
   init?() {
     // Reading it could open a dialog of macOS.
-    guard NSPasteboard.general.accessBehavior == .alwaysAllow else { return nil }
-    let types = (NSPasteboard.general.pasteboardItems ?? []).map(\.types.count)
-    saved = Self.clipboard.contents()
-    guard saved.items.map(\.count) == types else { return nil }
+    guard Self.clipboard.isReadable, let contents = Self.clipboard.contents() else { return nil }
+    saved = contents
 
     // First try it with a clipboard that nobody sees.
     let trial = NSPasteboard.withUniqueName()
@@ -37,7 +35,7 @@ struct ClipboardKeeper {
 extension ClipboardContents {
   /// macOS may add forms of its own, but none may be missing.
   func isIn(_ clipboard: some Clipboard) -> Bool {
-    let there = clipboard.contents().items
+    guard let there = clipboard.contents()?.items else { return false }
     return there.count == items.count
       && zip(items, there).allSatisfy { mine, there in mine.allSatisfy(there.contains) }
   }

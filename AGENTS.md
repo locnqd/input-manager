@@ -13,6 +13,7 @@ Run them in the top folder.
 | Check the core | `cargo clippy --manifest-path core/Cargo.toml --all-targets -- --deny warnings` |
 | Build the core, then build and test the Swift side | `scripts/test-mac.sh` |
 | Build the app | `scripts/package-app.sh` |
+| Test the script that swaps the installed app | `scripts/test-stand-in.sh` |
 | Compare the Host with the core | `scripts/compare-host.sh` |
 | Format | `cargo fmt --manifest-path core/Cargo.toml` and `swift format -i --recursive mac` |
 
@@ -20,6 +21,7 @@ Run them in the top folder.
 - The core has no clock, no threads, no files and no word about macOS. Time comes in with each event.
 - Modules do not know each other. The Host stands between them and the core.
 - `Host.dropCore` is the only way to let go of a core: it frees scrolling and leaves out the touch that is going on.
+- An action may never come out late. Whatever can take long asks `Permit` again before it presses, clicks or opens something.
 - Every key and click goes through `Desktop.post`. Logs never hold selected text, clipboard contents or addresses.
 - **Never run `scripts/try-live.sh` or `unattended-run` unless the user said yes to it this time.** They press real keys. Tests use a made-up `Desktop`.
 - No outside packages, neither in Rust nor in Swift.

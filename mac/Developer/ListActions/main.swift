@@ -28,7 +28,7 @@ func listActions(of recording: Recording, settings: Settings) async -> String {
   let host = Host(
     clock: clock,
     makeCore: { try GestureCore(settings: settings) },
-    runAction: { action, gesture in wanted.add("\(gesture) -> \(action.name ?? "unknown")") })
+    runAction: { action, gesture, _ in wanted.add("\(gesture) -> \(action.name ?? "unknown")") })
   await host.register(PlayedTouches(player: player))
   await host.setEnabled(true)
 

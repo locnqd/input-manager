@@ -26,13 +26,19 @@ public final class PlayedTouches: Module {
   }
 
   private let player: Player
+  private let opening: @Sendable () -> Void
 
-  public init(player: Player) { self.player = player }
+  /// `opening` runs before the module listens, as if the device were slow.
+  public init(player: Player, opening: @escaping @Sendable () -> Void = {}) {
+    self.player = player
+    self.opening = opening
+  }
 
   public func start(
     sending send: @escaping @Sendable (ModuleEvent) -> Void
   ) throws(ModuleProblem) {
     player.starts.withLock { $0 += 1 }
+    opening()
     player.receiver.withLock { $0 = Player.Receiver(send: send) }
   }
 

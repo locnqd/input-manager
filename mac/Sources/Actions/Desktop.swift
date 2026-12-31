@@ -14,17 +14,20 @@ public protocol Desktop: Sendable {
 
   func notifyDock(_ message: DockMessage)
   func openInDefaultBrowser(_ url: URL, inBackground: Bool)
-  /// False if the app cannot open it.
-  func open(_ url: URL, in app: FrontApp) -> Bool
+  /// Does not wait. `failed` is called later, from any thread, if the app cannot
+  /// open it.
+  func open(_ url: URL, in app: FrontApp, failed: @escaping @Sendable () -> Void)
 
   /// The app in front, if the topmost window at the point is one of its own.
   func frontApp(at point: CGPoint) -> FrontApp?
-  func link(at point: CGPoint, in app: FrontApp) -> Link?
+  /// Gives up as soon as `isWanted` says no.
+  func link(at point: CGPoint, in app: FrontApp, while isWanted: () -> Bool) -> Link?
 }
 
 public enum Input: Equatable, Sendable {
   case key(Shortcut, isDown: Bool)
-  case mouse(MouseButton, at: CGPoint, modifiers: CGEventFlags, isDown: Bool)
+  /// Without modifiers, those count that the user holds down.
+  case mouse(MouseButton, at: CGPoint, modifiers: CGEventFlags?, isDown: Bool)
 }
 
 public enum MouseButton: Sendable {
@@ -41,16 +44,15 @@ public enum DockMessage: String, Sendable {
 public struct FrontApp: Equatable, Sendable {
   public var processID: pid_t
   public var bundleURL: URL?
-  public var kind: Kind
+  public var isBrowser: Bool
+  /// Apps built on Chromium need to be asked before they show their links.
+  public var isChromium: Bool
 
-  public enum Kind: Sendable {
-    case chromium, otherBrowser, noBrowser
-  }
-
-  public init(processID: pid_t, bundleURL: URL?, kind: Kind) {
+  public init(processID: pid_t, bundleURL: URL?, isBrowser: Bool, isChromium: Bool) {
     self.processID = processID
     self.bundleURL = bundleURL
-    self.kind = kind
+    self.isBrowser = isBrowser
+    self.isChromium = isChromium
   }
 }
 

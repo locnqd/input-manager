@@ -1,3 +1,4 @@
+import Actions
 import Host
 
 /// What the user can do in the menu.
@@ -5,6 +6,7 @@ enum MenuCommand: Equatable {
   case setEnabled(Bool)
   case setModule(String, isOn: Bool)
   case openPrivacySettings
+  case allowClipboard
   case quit
 }
 
@@ -21,7 +23,10 @@ struct MenuContent: Equatable {
   /// The icon is pale while no gesture can work.
   var isActive: Bool
 
-  init(isEnabled: Bool, hasPermission: Bool, modules: [HostStatus.Module]) {
+  init(
+    isEnabled: Bool, hasPermission: Bool, searchProblem: SearchProblem? = nil,
+    modules: [HostStatus.Module]
+  ) {
     lines = [.button("Enabled", isOn: isEnabled, .setEnabled(!isEnabled)), .separator]
     if !hasPermission {
       lines += [
@@ -32,6 +37,7 @@ struct MenuContent: Equatable {
         .separator,
       ]
     }
+    if let searchProblem { lines += Self.lines(about: searchProblem) + [.separator] }
     for module in modules {
       let runs = module.isOn && module.problem == nil
       lines.append(.button(module.title, isOn: runs, .setModule(module.id, isOn: !runs)))
@@ -40,5 +46,20 @@ struct MenuContent: Equatable {
     lines += [.separator, .button("Quit Input Manager", .quit)]
     isActive =
       isEnabled && hasPermission && modules.contains { $0.isOn && $0.problem == nil }
+  }
+
+  private static func lines(about problem: SearchProblem) -> [Line] {
+    switch problem {
+    case .clipboardNotAllowed:
+      [
+        .text("Search needs to read the clipboard, and macOS does not allow it."),
+        .button("Allow Reading the Clipboard…", .allowClipboard),
+      ]
+    case .clipboardNotComplete:
+      [
+        .text("The last search did nothing, to protect the clipboard."),
+        .text("Copy something else, then search again."),
+      ]
+    }
   }
 }

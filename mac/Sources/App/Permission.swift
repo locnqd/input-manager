@@ -33,6 +33,10 @@ final class Permission {
     // Asking also puts the app on the list that the user has to find it in.
     let prompt = ["AXTrustedCheckOptionPrompt": true] as CFDictionary
     _ = AXIsProcessTrustedWithOptions(prompt)
+    showPrivacySettings()
+  }
+
+  func showPrivacySettings() {
     NSWorkspace.shared.open(Self.settings)
   }
 }

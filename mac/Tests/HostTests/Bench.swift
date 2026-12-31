@@ -24,6 +24,8 @@ final class Bench: Sendable {
 
   private final class Seen: Sendable {
     let actions = Mutex<[String]>([])
+    let dueAtMs = Mutex<[Double]>([])
+    let timesDropped = Mutex(0)
     let status = Mutex<HostStatus?>(nil)
   }
 
@@ -33,9 +35,11 @@ final class Bench: Sendable {
     host = Host(
       clock: clock,
       makeCore: { FragileCore(try GestureCore(settings: Bench.settings), failure) },
-      runAction: { action, gesture in
+      runAction: { action, gesture, dueAtMs in
         seen.actions.withLock { $0.append("\(gesture) -> \(action.name ?? "unknown")") }
+        seen.dueAtMs.withLock { $0.append(dueAtMs) }
       },
+      dropActions: { seen.timesDropped.withLock { $0 += 1 } },
       statusChanged: { status in seen.status.withLock { $0 = status } })
   }
 
@@ -50,6 +54,9 @@ final class Bench: Sendable {
     get { seen.actions.withLock { $0 } }
     set { seen.actions.withLock { $0 = newValue } }
   }
+  /// When each of the actions was due.
+  var dueAtMs: [Double] { seen.dueAtMs.withLock { $0 } }
+  var timesDropped: Int { seen.timesDropped.withLock { $0 } }
   var status: HostStatus? { seen.status.withLock { $0 } }
 
   func report(fingers: Int, atMs: Double, device: UInt64 = 1, up: Float = 0) -> TouchReport {
@@ -117,6 +124,25 @@ final class FragileCore: Recognizer {
     failure.isDue = false
     throw GestureCore.Failure.broken
   }
+}
+
+/// Has no device until `isThere`.
+final class LateModule: Module {
+  final class Device: Sendable {
+    let isThere = Mutex(false)
+    let timesTried = Mutex(0)
+  }
+
+  let id = "late"
+  let title = "Late"
+  private let device: Device
+  init(_ device: Device) { self.device = device }
+
+  func start(sending _: @escaping @Sendable (ModuleEvent) -> Void) throws(ModuleProblem) {
+    device.timesTried.withLock { $0 += 1 }
+    guard device.isThere.withLock({ $0 }) else { throw ModuleProblem("No device") }
+  }
+  func stop() {}
 }
 
 final class BrokenModule: Module {

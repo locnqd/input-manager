@@ -52,9 +52,8 @@ final class GuardedDesktop: Desktop {
 
   func notifyDock(_ message: DockMessage) { stop(because: "the Dock was asked for") }
   func openInDefaultBrowser(_ url: URL, inBackground: Bool) { stop(because: "a link was opened") }
-  func open(_ url: URL, in app: FrontApp) -> Bool {
+  func open(_ url: URL, in app: FrontApp, failed: @escaping @Sendable () -> Void) {
     stop(because: "a link was opened")
-    return true
   }
 
   var clipboard: any Clipboard { real.clipboard }
@@ -62,7 +61,7 @@ final class GuardedDesktop: Desktop {
   var nowMs: Double { real.nowMs }
   func sleep(ms: Double) { real.sleep(ms: ms) }
   func frontApp(at point: CGPoint) -> FrontApp? { nil }
-  func link(at point: CGPoint, in app: FrontApp) -> Link? { nil }
+  func link(at point: CGPoint, in app: FrontApp, while isWanted: () -> Bool) -> Link? { nil }
 
   private func stop(because reason: String) {
     state.withLock { Self.stop(&$0, because: reason) }

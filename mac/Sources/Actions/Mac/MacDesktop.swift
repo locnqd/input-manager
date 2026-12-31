@@ -30,20 +30,27 @@ public struct MacDesktop: Desktop {
     else { return nil }
     return FrontApp(
       processID: app.processIdentifier, bundleURL: app.bundleURL,
-      kind: .of(bundleID: app.bundleIdentifier, name: app.localizedName))
+      bundleID: app.bundleIdentifier, name: app.localizedName)
   }
 
-  public func link(at point: CGPoint, in app: FrontApp) -> Link? {
-    LinkFinder(app: app).link(at: point)
+  public func link(
+    at point: CGPoint, in app: FrontApp, while isWanted: () -> Bool
+  ) -> Link? {
+    withoutActuallyEscaping(isWanted) { isWanted in
+      LinkFinder(
+        processID: app.processID, isBrowser: app.isBrowser, isChromium: app.isChromium,
+        app: AccessibilityElement.app(app.processID),
+        wholeScreen: AccessibilityElement.wholeScreen(),
+        isWanted: isWanted
+      ).link(at: point)
+    }
   }
 }
 
 // MARK: - Opening addresses
 
+/// None of these waits until the other app has started.
 extension MacDesktop {
-  /// How long the next action waits for a browser to start.
-  private static let openPatience = DispatchTimeInterval.seconds(2)
-
   public func openInDefaultBrowser(_ url: URL, inBackground: Bool) {
     guard inBackground else {
       NSWorkspace.shared.open(url)
@@ -54,46 +61,36 @@ extension MacDesktop {
     let before = NSWorkspace.shared.frontmostApplication
     let configuration = NSWorkspace.OpenConfiguration()
     configuration.activates = false
-    _ = Self.wait { done in
-      NSWorkspace.shared.open(url, configuration: configuration) { _, error in
+    NSWorkspace.shared.open(url, configuration: configuration) { browser, _ in
+      let now = NSWorkspace.shared.frontmostApplication?.processIdentifier
+      if Self.bringsBack(
+        before?.processIdentifier, browser: browser?.processIdentifier, inFrontNow: now)
+      {
         before?.activate()
-        done(error == nil)
       }
     }
   }
 
-  public func open(_ url: URL, in app: FrontApp) -> Bool {
-    guard let bundleURL = app.bundleURL else { return false }
-    return Self.wait { done in
-      NSWorkspace.shared.open(
-        [url], withApplicationAt: bundleURL, configuration: NSWorkspace.OpenConfiguration()
-      ) { _, error in done(error == nil) }
-    }
+  /// A browser may take long to start. If the user went on to a third app
+  /// meanwhile, that one stays in front.
+  static func bringsBack(_ before: pid_t?, browser: pid_t?, inFrontNow now: pid_t?) -> Bool {
+    now == nil || now == before || now == browser
   }
 
-  /// An app that takes too long counts as a success: it may still open the
-  /// address, and nothing may happen twice.
-  private static func wait(for work: (@escaping @Sendable (Bool) -> Void) -> Void) -> Bool {
-    let answered = DispatchSemaphore(value: 0)
-    let answer = Answer()
-    work { succeeded in
-      answer.succeeded = succeeded
-      answered.signal()
+  public func open(_ url: URL, in app: FrontApp, failed: @escaping @Sendable () -> Void) {
+    guard let bundleURL = app.bundleURL else { return failed() }
+    NSWorkspace.shared.open(
+      [url], withApplicationAt: bundleURL, configuration: NSWorkspace.OpenConfiguration()
+    ) { _, error in
+      if error != nil { failed() }
     }
-    guard answered.wait(timeout: .now() + openPatience) == .success else { return true }
-    return answer.succeeded
-  }
-
-  /// Written before the signal and read after it.
-  private final class Answer: @unchecked Sendable {
-    var succeeded = false
   }
 }
 
 // MARK: - Events
 
 extension Input {
-  fileprivate var event: CGEvent? {
+  var event: CGEvent? {
     switch self {
     case .key(let shortcut, let isDown):
       let event = CGEvent(
@@ -105,7 +102,7 @@ extension Input {
       let event = CGEvent(
         mouseEventSource: nil, mouseType: isDown ? down : up, mouseCursorPosition: point,
         mouseButton: number)
-      event?.flags = modifiers
+      if let modifiers { event?.flags = modifiers }
       event?.setIntegerValueField(.mouseEventClickState, value: 1)
       return event
     }

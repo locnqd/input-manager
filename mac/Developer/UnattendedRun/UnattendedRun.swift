@@ -33,7 +33,8 @@ struct UnattendedRun: Sendable {
     self.actions = actions
     host = Host(
       makeCore: { try GestureCore(settings: forCore) },
-      runAction: { actions.run($0, for: $1) },
+      runAction: { actions.run($0, for: $1, dueAtMs: $2) },
+      dropActions: { actions.dropWaiting() },
       log: { print("  \($0)") })
     await host.register(TrackpadModule(source: MadeUpTrackpad(player: trackpad)))
     await host.setEnabled(true)
