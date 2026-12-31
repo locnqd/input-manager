@@ -10,10 +10,19 @@ It takes about ten seconds and is safe at any time: the events are made up and n
 
 It sends 10,000 events through the gate twice and measures how long each one is in there:
 
-1. **Idle:** nothing else happens.
-2. **Busy:** searches run one after another, each waiting 180 ms for the clipboard, and the Host hangs on purpose.
+1. **Idle:** nothing else to do.
+2. **Busy:** searches run one after another, each waiting 180 ms for the clipboard, and the Host hangs on purpose until the last event is through.
 
-It fails if the median is above 0.1 ms or the worst above 90 ms. That is half of what a search waits: whoever waits for one is above it.
+The main thread of the tool hangs in both runs, as that of an app does while it is busy. It fails above any of these limits:
+
+| Limit | What it catches |
+|---|---|
+| Half of the events: 0.1 ms | Work that every event has to wait for |
+| 99.9 % of the events: 10 ms | A wait that comes back now and then, such as 60 ms for each hundredth event that is held back |
+| Every event: 90 ms | A single wait for an action: that is half of what a search waits |
+| All events through: 30 s | A gate that waits for the main thread, so that nothing gets through |
+
+A shared machine that is slow by itself stays far below them, as the numbers show.
 
 ## What was measured
 
@@ -21,14 +30,17 @@ On 2027-01-01, in ms:
 
 | Where | | Median | 99.9 % are below | Worst |
 |---|---|---|---|---|
-| A Mac on a desk | Idle | 0.0001 | 0.0022 | 0.0185 |
-| | Busy | 0.0001 | 0.0006 | 0.0073 |
-| GitHub's machine | Idle | 0.0018 | 0.0687 | 0.3967 |
-| | Busy | 0.0011 | 0.0195 | 0.0586 |
-| The same, a later run | Idle | 0.0020 | 0.0742 | 0.7117 |
-| | Busy | 0.0015 | 0.0322 | 0.1580 |
+| A Mac on a desk | Idle | 0.0001 | 0.0005 | 0.0164 |
+| | Busy | 0.0001 | 0.0008 | 0.0067 |
+| GitHub's machine | Idle | 0.0017 | 0.0605 | 2.3235 |
+| | Busy | 0.0017 | 0.0280 | 0.5546 |
+| The same, before the main thread hung too | Idle | 0.0021 | 0.0591 | 0.2488 |
+| | Busy | 0.0019 | 0.0944 | 0.9912 |
 
-The worst differs from run to run: on the same Mac it had been 0.0023 idle and 0.0048 busy before. The worst of these, 0.7117 ms, came while nothing else happened. GitHub's machine is shared with others. That may be why, but nobody looked into it.
+The worst value differs from run to run, so these are examples and not a bound. GitHub's machine is shared with others. That may be why its values are higher, but nobody looked into it.
 
 ## What it does not show
+
+A wait below 90 ms that hits fewer than 10 of the 10,000 events passes.
+
 How long macOS itself needs to bring an event to the gate and on to the app. `scripts/try-live.sh scrolling` measures that with the real gate, see [run unattended](run-unattended.md).

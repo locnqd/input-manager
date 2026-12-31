@@ -35,7 +35,7 @@ SIGNING_IDENTITY="NAME OR HASH" scripts/try-live.sh scrolling
 
 This opens the real scroll gate, sends made-up scroll events to the test window, and needs the pointer there. **So the pointer jumps to the window, and back at the end. Leave the mouse alone, except for one step of the wheel if you have one. If you move the pointer off the window or click another one, the run ends at once.**
 
- You see `RESULT: passed` twice again, for the guard and for the scrolling. The lines in between say:
+You see `RESULT: passed` twice again, for the guard and for the scrolling. The lines in between say:
 
 - how late events arrive without the app, with it, and while searches wait and the Host hangs. More than 90 ms is a fault;
 - what happens to three kinds of events before, during and after a swipe: from fingers, rolling on, and from a wheel. Each one `arrives`, is `held`, or is `turned`;
