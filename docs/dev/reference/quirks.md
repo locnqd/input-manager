@@ -1,0 +1,88 @@
+# Quirks
+
+The gestures behave as in MacGesture 4.5.3, also where that may surprise. This page lists those places, as candidates for a later change. The first three matter most: they happen in normal use, and can run a wrong action. Each has a test under the same number in `core/tests/quirks.rs`.
+
+The examples use a window of 300 ms and these actions: four fingers, one tap: copy; two taps: refresh; three taps: nothing. Three fingers, one tap: search. A tap "ends" when its last finger is up. All times are in ms.
+
+## 1. A pinch can close or open a tab
+A swipe is judged by the middle of all fingers. In a pinch the thumb often moves less than the others, so the middle moves too. How the fingers move towards each other is not looked at.
+
+- **The hand:** pinches four fingers together, or spreads them.
+- **The app:** close tab for pinching, new tab for spreading.
+- **The threshold:** a swipe needs only 8 % of the trackpad up or down.
+
+*Example:* The thumb rests and the other three move 15 % towards it. The middle moves 11 % down: close tab. If they move 10 %, the middle moves 7.5 %, and nothing happens.
+
+## 2. A tap that slides can close a tab
+Swipes are looked at before taps, and a swipe may be as short as a tap.
+
+- **The hand:** taps twice, quickly, and slides while the fingers are down. The trackpad may even see only one touch.
+- **The app:** close tab, and neither copy nor refresh.
+- **The threshold:** again the 8 %. A movement only has to take 10 ms to be a swipe. A tap would have to move less than 3 % and be shorter than 120 ms.
+
+*Example:* Four fingers are down for 104 ms and slide 13 % down and 4 % to the side: close tab. A tap that waited is swallowed (quirk 11).
+
+## 3. Three taps can do four different things
+- **The hand:** taps three times with four fingers, sometimes faster, sometimes slower.
+- **The app:** copy, copy twice, refresh or nothing.
+- **The threshold:** the window, counted from the end of one tap to the end of the next. A finger that stays down a little longer makes the tap end later.
+
+*Examples:*
+
+| The taps end at | Between the ends | Result | Why |
+|---|---|---|---|
+| 88, 268, 448 | 180, 180 | Nothing | Three taps in a row, and three have no action (quirk 8) |
+| 88, 418, 658 | 330, 240 | Refresh | The second came too late and swallowed the first (quirk 5). The third makes two |
+| 88, 428, 768 | 340, 340 | One copy | Each came too late and swallowed the one before |
+| 88, 428, 868 | 340, 440 | Two copies | The third even landed after the window, so the second had already acted |
+| 88, 268, then all fingers lift within one report | 180 | Nothing for now | The third is lost and holds up the two before it (quirk 6) |
+
+## 4. The edge of the window is sharp
+A second tap counts if it ends up to 300 after the first one, the edge included.
+
+*Example:* The first tap ends at 88. A second one that ends at 388 makes it a double tap: refresh. If it ends at 389, see quirk 5.
+
+## 5. A second tap that ends too late swallows the first
+A new touch stops the window from finishing. If it then turns out to be a tap that came too late, the first tap is dropped.
+
+*Example:* The first tap ends at 88, so the window closes at 388. The next one lands at 350 and ends at 438. The result is one copy, not two.
+
+## 6. Lifting all fingers within one report loses the gesture
+The core judges a touch when some fingers have lifted and others have not. If four fingers are there in one report and none in the next, it never comes to that. Nothing happens, for a tap or a swipe.
+
+A tap that was waiting is then held up until the next touch with three or more fingers.
+
+*Example:* One tap ends at 88. The next touch lands at 150 and is lost this way. The copy of the first tap does not come at 388. It comes when the next touch turns out not to be a tap, perhaps minutes later. If the next touch is a tap or a swipe, it never comes.
+
+## 7. Fingers that lift one by one still make a tap
+Only the first lift is judged. How long the others stay does not matter.
+
+*Example:* Four fingers land at 8. One lifts at 72, the others at 112, 152 and 192. It is a tap that ends at 192, so the copy comes at 492.
+
+## 8. Three taps do nothing if only one and two are set
+The third tap completes the row at once, and the row has no action.
+
+*Example:* Three taps that end at 88, 268 and 448: no copy and no refresh.
+
+## 9. What needs no waiting acts at the first lift
+This holds for swipes, and for taps if two and three taps have no action.
+
+*Example:* Two taps with three fingers search twice, at 72 and 252. Each time two fingers are still down.
+
+## 10. A touch that is no tap lets the waiting tap through
+The waiting tap acts when that touch is judged, or when its window closes, whichever is later.
+
+*Example:* One tap ends at 88. Four fingers land at 238 and rest until 646. The copy comes at 646, not at 388.
+
+## 11. A swipe or a tap with other fingers swallows the waiting tap
+*Example:* One tap with four fingers ends at 88, one with three fingers follows at 188. The result is one search and no copy.
+
+# Where the core differs on purpose
+
+| Situation | MacGesture 4.5.3 | Input Manager |
+|---|---|---|
+| The next touch lands just after the window closed, up to about 10 ms late | Its timer usually fires about 10 ms late, so the first tap is often lost | Decides by the times of the touches: both taps count |
+| Two trackpads are touched at once | Mixes the fingers of both, which can look like a gesture nobody made | Follows the one touched first, and ignores the other until it is released |
+| A trackpad falls silent while it is touched | Scrolling can stay blocked | After 1 second the touch is forgotten and scrolling is free |
+| A report cannot be true | Leaves out positions outside the trackpad and uses the rest | Drops the whole touch, and reports three such reports in a row. A position just beyond the edge is still only left out |
+| 4-finger gestures only in browsers | Can be set | Not offered: they work in every app |

@@ -1,0 +1,75 @@
+//! When scrolling is held back.
+
+mod support;
+
+use input_core::{Command, ScrollBlock, Settings};
+use support::*;
+
+/// Each change of the block, counted from the first finger.
+fn blocks(settings: Settings, touch: &Touch) -> Vec<(f64, ScrollBlock)> {
+    let mut player = Player::new(settings);
+    player.play(1000.0, touch);
+    player.wait_until(60_000.0);
+    let block = |(at, command): &(f64, Command)| match command {
+        Command::BlockScroll(block) => Some((at - 1000.0, *block)),
+        _ => None,
+    };
+    player.log.iter().filter_map(block).collect()
+}
+
+#[test]
+fn a_swipe_blocks_scrolling_and_what_rolls_on_after_it() {
+    use ScrollBlock::*;
+    // All down at 8 ms, first lift at 248, one finger left at 256.
+    let expected = [(0.0, Everything), (256.0, Momentum), (2248.0, Nothing)];
+    assert_eq!(blocks(Settings::default(), &up(4)), expected);
+}
+
+#[test]
+fn two_fingers_scroll_after_30_ms() {
+    use ScrollBlock::*;
+    let scroll = swipe(2, 0.0, 0.3, 400.0);
+    assert_eq!(
+        blocks(Settings::default(), &scroll),
+        [(0.0, Everything), (30.0, Nothing)]
+    );
+}
+
+#[test]
+fn a_new_touch_lets_scrolling_through_again() {
+    let mut player = Player::new(Settings::default());
+    player.play(1000.0, &up(4));
+    player.wait_until(1400.0);
+    assert_eq!(player.blocked(), ScrollBlock::Momentum);
+    player.rest(1500.0, 2);
+    assert_eq!(player.blocked(), ScrollBlock::Everything);
+    player.wait_until(1530.0);
+    assert_eq!(player.blocked(), ScrollBlock::Nothing);
+}
+
+#[test]
+fn nothing_is_blocked_without_a_reason() {
+    let mut off = Settings::default();
+    off.scroll.block_during_swipes = false;
+    assert_eq!(blocks(off, &up(4)), []);
+
+    let mut no_swipes = Settings::default();
+    no_swipes.swipes.three.enabled = false;
+    no_swipes.swipes.four.enabled = false;
+    assert_eq!(blocks(no_swipes, &up(4)), []);
+}
+
+#[test]
+fn fingers_without_a_swipe_are_blocked_only_at_the_beginning() {
+    use ScrollBlock::*;
+    let mut only_three = Settings::default();
+    only_three.swipes.four.enabled = false;
+    let expected = [
+        (0.0, Everything),
+        (30.0, Momentum),
+        (248.0, Everything),
+        (256.0, Momentum),
+        (2248.0, Nothing),
+    ];
+    assert_eq!(blocks(only_three, &up(4)), expected);
+}

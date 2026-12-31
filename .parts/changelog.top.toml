@@ -1,0 +1,8 @@
+part = "changelog"
+path = "."
+source = "https://github.com/locnqd/project-folder-structures"
+commit = "f784954c9abed66667bcadc936d347eb5db67838"
+
+[files]
+"CHANGELOG.md" = "30b781765cff29b18a8e5beecda29627e3a2220e"
+"docs/dev/releasing.md" = "45be8c1ed6b86e6420049d17551f6b7e0f47d9c9"

@@ -1,0 +1,7 @@
+part = "rust/agents-file"
+path = "."
+source = "https://github.com/locnqd/project-folder-structures"
+commit = "f784954c9abed66667bcadc936d347eb5db67838"
+
+[files]
+"AGENTS.md" = "cac00144cbfe371497a7b1626080529fe82ae5f7"

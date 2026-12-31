@@ -1,0 +1,479 @@
+//! The C layer. `include/input_core.h` describes it for the caller: change both
+//! files together.
+//!
+//! A panic never crosses this border. It comes out as a status, and the core it
+//! happened in answers nothing else from then on.
+#![allow(unsafe_code)]
+
+use std::ffi::c_char;
+use std::panic::{AssertUnwindSafe, catch_unwind};
+use std::ptr;
+
+use crate::{
+    Action, Command, Core, Direction, Event, Frame, Gesture, Point, ScrollBlock, ScrollSettings,
+    Settings, SwipeGroup, SwipeSettings, TapGroup, TapSettings,
+};
+
+/// `INPUT_CORE_MOST_COMMANDS`
+const MOST_COMMANDS: usize = 8;
+
+#[repr(i32)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum CStatus {
+    Ok = 0,
+    InvalidArgument = 1,
+    Panicked = 2,
+}
+
+/// The core behind the pointer that the caller holds.
+pub struct CCore {
+    core: Core,
+    panicked: bool,
+}
+
+#[repr(C)]
+#[derive(Clone, Copy)]
+pub struct CTapGroup {
+    enabled: bool,
+    actions: [i32; 3],
+}
+
+#[repr(C)]
+#[derive(Clone, Copy)]
+pub struct CSwipeGroup {
+    enabled: bool,
+    up: i32,
+    down: i32,
+}
+
+#[repr(C)]
+#[derive(Clone, Copy)]
+pub struct CSettings {
+    tap_longer_than_ms: f64,
+    tap_shorter_than_ms: f64,
+    tap_window_ms: f64,
+    swipe_at_least_ms: f64,
+    swipe_at_most_ms: f64,
+    swipe_one_report_ms: f64,
+    scroll_opening_ms: f64,
+    scroll_momentum_ms: f64,
+    tap_moves_less_than: f32,
+    swipe_distance: f32,
+    swipe_straightness: f32,
+    swipe_movement_begins_at: f32,
+    three_finger_taps: CTapGroup,
+    four_finger_taps: CTapGroup,
+    five_finger_taps: CTapGroup,
+    three_finger_swipes: CSwipeGroup,
+    four_finger_swipes: CSwipeGroup,
+    block_scroll_during_swipes: bool,
+}
+
+#[repr(C)]
+#[derive(Clone, Copy)]
+pub struct CPoint {
+    x: f32,
+    y: f32,
+}
+
+#[repr(C)]
+#[derive(Debug, Clone, Copy, PartialEq, Default)]
+pub struct CCommand {
+    wake_after_ms: f64,
+    kind: i32,
+    action: i32,
+    scroll_block: i32,
+    fingers: u8,
+    tap_count: u8,
+    swipe_is_up: bool,
+}
+
+// The header asserts the same sizes.
+const _: () = assert!(size_of::<CSettings>() == 160);
+const _: () = assert!(size_of::<CCommand>() == 24);
+
+#[unsafe(no_mangle)]
+pub extern "C" fn input_core_default_settings() -> CSettings {
+    CSettings::from(&Settings::default())
+}
+
+/// # Safety
+/// `settings` points to valid settings.
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn input_core_create(settings: *const CSettings) -> *mut CCore {
+    // SAFETY: the caller keeps the promise above.
+    let settings = unsafe { settings.as_ref() };
+    let core = catch_unwind(|| {
+        settings
+            .copied()
+            .and_then(CSettings::to_settings)
+            .map(Core::new)
+    });
+    match core {
+        Ok(Some(core)) => Box::into_raw(Box::new(CCore {
+            core,
+            panicked: false,
+        })),
+        _ => ptr::null_mut(),
+    }
+}
+
+/// # Safety
+/// `core` comes from `input_core_create` and is not used again.
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn input_core_free(core: *mut CCore) {
+    if !core.is_null() {
+        // SAFETY: the caller keeps the promise above.
+        let core = unsafe { Box::from_raw(core) };
+        let _ = catch_unwind(AssertUnwindSafe(|| drop(core)));
+    }
+}
+
+/// # Safety
+/// `core` comes from `input_core_create`, `points` holds `point_count` points,
+/// `commands` has room for `MOST_COMMANDS`, `command_count` can be written, and
+/// nobody else uses them during the call.
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn input_core_touch(
+    core: *mut CCore,
+    at_ms: f64,
+    device: u64,
+    fingers: i32,
+    points: *const CPoint,
+    point_count: usize,
+    commands: *mut CCommand,
+    command_count: *mut usize,
+) -> CStatus {
+    let points: &[CPoint] = match (points.is_null(), point_count) {
+        (_, 0) => &[],
+        (true, _) => &[], // refused below
+        // SAFETY: the caller keeps the promise above.
+        (false, _) => unsafe { std::slice::from_raw_parts(points, point_count) },
+    };
+    if points.len() != point_count {
+        // SAFETY: the caller keeps the promise above.
+        unsafe { write_count(command_count, 0) };
+        return CStatus::InvalidArgument;
+    }
+    // SAFETY: the caller keeps the promise above.
+    unsafe {
+        answer(core, commands, command_count, |core| {
+            let points: Vec<Point> = points.iter().map(|p| Point { x: p.x, y: p.y }).collect();
+            let frame = Frame {
+                device,
+                fingers,
+                points: &points,
+            };
+            core.handle(Event::Touch { at_ms, frame })
+        })
+    }
+}
+
+/// # Safety
+/// As for `input_core_touch`.
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn input_core_wake(
+    core: *mut CCore,
+    at_ms: f64,
+    commands: *mut CCommand,
+    command_count: *mut usize,
+) -> CStatus {
+    // SAFETY: the caller keeps the promise above.
+    unsafe {
+        answer(core, commands, command_count, |core| {
+            core.handle(Event::Wake { at_ms })
+        })
+    }
+}
+
+#[unsafe(no_mangle)]
+pub extern "C" fn input_core_action_name(action: i32) -> *const c_char {
+    Action::from_number(action).map_or(ptr::null(), |action| action.c_name().as_ptr())
+}
+
+/// Asks the core and writes down its commands.
+///
+/// # Safety
+/// As for `input_core_touch`.
+unsafe fn answer(
+    core: *mut CCore,
+    commands: *mut CCommand,
+    command_count: *mut usize,
+    ask: impl FnOnce(&mut Core) -> Vec<Command>,
+) -> CStatus {
+    // SAFETY: the caller keeps the promise above.
+    unsafe { write_count(command_count, 0) };
+    // SAFETY: the same.
+    let Some(core) = (unsafe { core.as_mut() }) else {
+        return CStatus::InvalidArgument;
+    };
+    if commands.is_null() || command_count.is_null() {
+        return CStatus::InvalidArgument;
+    }
+    let answers = match core.guarded(ask) {
+        Ok(answers) => answers,
+        Err(status) => return status,
+    };
+    for (i, command) in answers.iter().enumerate() {
+        // SAFETY: `guarded` returns at most MOST_COMMANDS, and there is room.
+        unsafe { commands.add(i).write(CCommand::from(command)) };
+    }
+    // SAFETY: the caller keeps the promise above.
+    unsafe { write_count(command_count, answers.len()) };
+    CStatus::Ok
+}
+
+/// # Safety
+/// `count` is null or can be written.
+unsafe fn write_count(count: *mut usize, value: usize) {
+    if !count.is_null() {
+        // SAFETY: the caller keeps the promise above.
+        unsafe { count.write(value) };
+    }
+}
+
+impl CCore {
+    /// Asks the core. After a panic its state cannot be trusted, so it is never
+    /// asked again.
+    fn guarded(
+        &mut self,
+        ask: impl FnOnce(&mut Core) -> Vec<Command>,
+    ) -> Result<Vec<Command>, CStatus> {
+        if self.panicked {
+            return Err(CStatus::Panicked);
+        }
+        catch_unwind(AssertUnwindSafe(|| {
+            let commands = ask(&mut self.core);
+            assert!(commands.len() <= MOST_COMMANDS, "too many commands");
+            commands
+        }))
+        .map_err(|_| {
+            self.panicked = true;
+            CStatus::Panicked
+        })
+    }
+}
+
+impl From<&Command> for CCommand {
+    fn from(command: &Command) -> Self {
+        let empty = CCommand::default();
+        match *command {
+            Command::RunAction { gesture, action } => match gesture {
+                Gesture::Tap { fingers, count } => CCommand {
+                    kind: 1,
+                    action: action as i32,
+                    fingers,
+                    tap_count: count,
+                    ..empty
+                },
+                Gesture::Swipe { fingers, direction } => CCommand {
+                    kind: 2,
+                    action: action as i32,
+                    fingers,
+                    swipe_is_up: direction == Direction::Up,
+                    ..empty
+                },
+            },
+            Command::BlockScroll(block) => CCommand {
+                kind: 3,
+                scroll_block: match block {
+                    ScrollBlock::Nothing => 0,
+                    ScrollBlock::Momentum => 1,
+                    ScrollBlock::Everything => 2,
+                },
+                ..empty
+            },
+            Command::WakeAfter { ms } => CCommand {
+                kind: 4,
+                wake_after_ms: ms,
+                ..empty
+            },
+            Command::TouchDataUnusable => CCommand { kind: 5, ..empty },
+        }
+    }
+}
+
+impl From<TapGroup> for CTapGroup {
+    fn from(group: TapGroup) -> Self {
+        Self {
+            enabled: group.enabled,
+            actions: group.actions.map(|action| action as i32),
+        }
+    }
+}
+
+impl From<SwipeGroup> for CSwipeGroup {
+    fn from(group: SwipeGroup) -> Self {
+        Self {
+            enabled: group.enabled,
+            up: group.up as i32,
+            down: group.down as i32,
+        }
+    }
+}
+
+impl CTapGroup {
+    fn to_group(self) -> Option<TapGroup> {
+        let [once, twice, three_times] = self.actions.map(Action::from_number);
+        Some(TapGroup {
+            enabled: self.enabled,
+            actions: [once?, twice?, three_times?],
+        })
+    }
+}
+
+impl CSwipeGroup {
+    fn to_group(self) -> Option<SwipeGroup> {
+        Some(SwipeGroup {
+            enabled: self.enabled,
+            up: Action::from_number(self.up)?,
+            down: Action::from_number(self.down)?,
+        })
+    }
+}
+
+impl From<&Settings> for CSettings {
+    fn from(settings: &Settings) -> Self {
+        let Settings {
+            taps,
+            swipes,
+            scroll,
+        } = settings;
+        Self {
+            tap_longer_than_ms: taps.longer_than_ms,
+            tap_shorter_than_ms: taps.shorter_than_ms,
+            tap_window_ms: taps.window_ms,
+            swipe_at_least_ms: swipes.at_least_ms,
+            swipe_at_most_ms: swipes.at_most_ms,
+            swipe_one_report_ms: swipes.one_report_ms,
+            scroll_opening_ms: scroll.opening_ms,
+            scroll_momentum_ms: scroll.momentum_ms,
+            tap_moves_less_than: taps.moves_less_than,
+            swipe_distance: swipes.distance,
+            swipe_straightness: swipes.straightness,
+            swipe_movement_begins_at: swipes.movement_begins_at,
+            three_finger_taps: taps.three.into(),
+            four_finger_taps: taps.four.into(),
+            five_finger_taps: taps.five.into(),
+            three_finger_swipes: swipes.three.into(),
+            four_finger_swipes: swipes.four.into(),
+            block_scroll_during_swipes: scroll.block_during_swipes,
+        }
+    }
+}
+
+impl CSettings {
+    /// Nothing if an action has an unknown number.
+    fn to_settings(self) -> Option<Settings> {
+        Some(Settings {
+            taps: TapSettings {
+                longer_than_ms: self.tap_longer_than_ms,
+                shorter_than_ms: self.tap_shorter_than_ms,
+                moves_less_than: self.tap_moves_less_than,
+                window_ms: self.tap_window_ms,
+                three: self.three_finger_taps.to_group()?,
+                four: self.four_finger_taps.to_group()?,
+                five: self.five_finger_taps.to_group()?,
+            },
+            swipes: SwipeSettings {
+                distance: self.swipe_distance,
+                straightness: self.swipe_straightness,
+                at_least_ms: self.swipe_at_least_ms,
+                at_most_ms: self.swipe_at_most_ms,
+                movement_begins_at: self.swipe_movement_begins_at,
+                one_report_ms: self.swipe_one_report_ms,
+                three: self.three_finger_swipes.to_group()?,
+                four: self.four_finger_swipes.to_group()?,
+            },
+            scroll: ScrollSettings {
+                block_during_swipes: self.block_scroll_during_swipes,
+                opening_ms: self.scroll_opening_ms,
+                momentum_ms: self.scroll_momentum_ms,
+            },
+        })
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    const HEADER: &str = include_str!("../include/input_core.h");
+
+    fn new_core() -> *mut CCore {
+        // SAFETY: the settings are valid.
+        unsafe { input_core_create(&input_core_default_settings()) }
+    }
+
+    /// Calls `input_core_wake` and returns the status and the commands.
+    fn wake(core: *mut CCore, at_ms: f64) -> (CStatus, Vec<CCommand>) {
+        let mut commands = [CCommand::default(); MOST_COMMANDS];
+        let mut count = 99;
+        // SAFETY: `core` is null or valid, and there is room for the answer.
+        let status = unsafe { input_core_wake(core, at_ms, commands.as_mut_ptr(), &mut count) };
+        (status, commands[..count].to_vec())
+    }
+
+    #[test]
+    fn a_panic_becomes_a_status_and_a_new_core_works() {
+        let broken = new_core();
+        // SAFETY: `broken` is valid.
+        let answer = unsafe { &mut *broken }.guarded(|_| panic!("made to fail for this test"));
+        assert_eq!(answer, Err(CStatus::Panicked));
+        assert_eq!(wake(broken, 1.0), (CStatus::Panicked, vec![]));
+        // SAFETY: `broken` is valid and not used again.
+        unsafe { input_core_free(broken) };
+
+        let fresh = new_core();
+        assert_eq!(wake(fresh, 1.0), (CStatus::Ok, vec![]));
+        // SAFETY: `fresh` is valid and not used again.
+        unsafe { input_core_free(fresh) };
+    }
+
+    #[test]
+    fn settings_survive_the_border() {
+        let mut settings = Settings::default();
+        settings.taps.five.actions[2] = Action::CustomShortcut;
+        settings.swipes.four.down = Action::Undo;
+        settings.scroll.block_during_swipes = false;
+        assert_eq!(CSettings::from(&settings).to_settings(), Some(settings));
+    }
+
+    #[test]
+    fn wrong_arguments_are_refused() {
+        let mut settings = input_core_default_settings();
+        settings.four_finger_taps.actions[0] = 999;
+        // SAFETY: both arguments are allowed.
+        unsafe {
+            assert!(input_core_create(&settings).is_null());
+            assert!(input_core_create(ptr::null()).is_null());
+            input_core_free(ptr::null_mut());
+        }
+        assert_eq!(wake(ptr::null_mut(), 1.0).0, CStatus::InvalidArgument);
+        assert!(input_core_action_name(999).is_null());
+
+        let core = new_core();
+        let mut commands = [CCommand::default(); MOST_COMMANDS];
+        let mut count = 99;
+        // SAFETY: a null pointer with a count is refused before it is read.
+        let status = unsafe {
+            let out = commands.as_mut_ptr();
+            input_core_touch(core, 1.0, 0, 4, ptr::null(), 4, out, &mut count)
+        };
+        assert_eq!((status, count), (CStatus::InvalidArgument, 0));
+        // SAFETY: `core` is valid and not used again.
+        unsafe { input_core_free(core) };
+    }
+
+    #[test]
+    fn header_lists_the_same_actions() {
+        for action in Action::ALL {
+            let name = action.name().to_uppercase();
+            let line = format!("INPUT_CORE_ACTION_{name} = {},", *action as i32);
+            assert!(HEADER.contains(&line), "missing in the header: {line}");
+        }
+        let listed = HEADER.matches("    INPUT_CORE_ACTION_").count();
+        assert_eq!(listed, Action::ALL.len());
+        assert!(HEADER.contains(&format!("INPUT_CORE_MOST_COMMANDS {MOST_COMMANDS}")));
+    }
+}
