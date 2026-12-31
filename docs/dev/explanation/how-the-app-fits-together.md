@@ -44,6 +44,8 @@ A key goes to the window that is in front when it is pressed. If something holds
 
 Mission Control, Launchpad and Spotlight look the same in every app, so only the second rule counts for them.
 
+**What it does not prevent:** A tap that may become a double tap waits for up to 350 ms before its action is due. If you go to another app in that time, the action lands there, as in MacGesture 4.5.3.
+
 **What it cannot tell:** another window or tab of the *same* app. If you change windows within that second, a held up action lands in the new one. To notice that, the app would have to ask the app in front about its window for every action, and that app may take long to answer. A few ms also pass until macOS says that another app is in front.
 
 **Why 1 second:** In ordinary use only another action holds up an action. The slowest is a search with nothing selected: 195 ms, and then the look for a link, which is over within a few 100 ms. By 1 second you have seen that nothing happened, and may have gone on.
@@ -75,7 +77,7 @@ There is no way to ask every app what is selected, except to copy it. So the cli
 |---|---|
 | The core meets a fault | Scrolling is free at once, and a new core takes over. After three faults within a minute, the module is switched off, and the menu says so |
 | The touch data makes no sense | The module is switched off, and the menu says "Touch data is not usable" |
-| A module cannot start, such as without a trackpad | The menu says why, and the Host tries again every 5 seconds and when the Mac wakes up |
+| A module cannot start, such as without a trackpad | The menu says why, and the Host tries again every 5 seconds and when the Mac wakes up. In the menu you can try at once, or switch the module off |
 | The permission is missing | No module runs, and the menu says where to grant it |
 | The Mac goes to sleep | Whatever waited is dropped |
 | The Mac slept | All modules start again, because there may be other trackpads |
