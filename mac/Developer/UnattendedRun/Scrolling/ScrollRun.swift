@@ -5,7 +5,6 @@ import Host
 import InputCore
 import MouseModule
 import ScrollGate
-import Synchronization
 
 import class Host.Host  // Foundation has a Host too.
 
@@ -15,19 +14,24 @@ import class Host.Host  // Foundation has a Host too.
 struct ScrollRun {
   /// The Host leaves out fingers that are down right after the start.
   private static let startsForMs = 600.0
-  private static let hangsForMs = 3000.0
   /// The gate is free again this long after the last report, whatever hangs.
   private static let freeAfterMs = 1000.0
   /// Half of what an action waits. Whoever waits for one is above it.
   static let mostDelayMs = 90.0
 
   let stream: ScrollStream
+  private let hangsForMs: Double
   private let host: Host
   private let trackpad = PlayedTouches.Player()
   private let clock = SystemClock()
 
-  init(stream: ScrollStream, makeTap: @escaping @Sendable () -> any ScrollTap) {
+  /// The Host hangs for `hangsForMs` at most, which is far longer than needed.
+  init(
+    stream: ScrollStream, hangsForMs: Double = 10_000,
+    makeTap: @escaping @Sendable () -> any ScrollTap
+  ) {
     self.stream = stream
+    self.hangsForMs = hangsForMs
     var settings = GestureCore.defaultSettings
     settings.four_finger_swipes = SwipeGroup(enabled: true, up: .newTab, down: .none)
     host = Host(
@@ -73,9 +77,13 @@ struct ScrollRun {
     let searches = SteadySearches()
     searches.start()
     defer { searches.stop() }
-    await hangHost()
+    let stuck = await hangHost()
     let countBefore = searches.count
-    if let problem = measure("while actions wait and the Host hangs") { return problem }
+    let problem = measure("while actions wait and the Host hangs")
+    // Asked after the last event has arrived.
+    let hungToTheEnd = stuck.letGo()
+    if let problem { return problem }
+    guard hungToTheEnd else { return "the Host did not hang to the end" }
     guard searches.count > countBefore else { return "no action was waiting" }
     host.settle()
     return nil
@@ -84,24 +92,24 @@ struct ScrollRun {
   private func lookWhileTheHostHangsInASwipe() async -> String? {
     for step in 0...3 { touch(4, up: Float(step) * 0.02) }
     let lastMs = clock.nowMs
-    await hangHost()
+    let stuck = await hangHost()
     if let problem = expect(.allHeld, "the Host hangs in the middle of a swipe") {
+      _ = stuck.letGo()
       return problem
     }
     sleep(ms: lastMs + Self.freeAfterMs + 100 - clock.nowMs)
     let problem = expect(.freeAndTurned, "a second later, and it still hangs")
-    guard clock.nowMs < lastMs + Self.hangsForMs else { return "the Host did not hang so long" }
+    guard stuck.letGo() else { return "the Host did not hang so long" }
     host.settle()
     touch(0)
     return problem
   }
 
   /// Returns as soon as the Host hangs.
-  private func hangHost() async {
-    let hangs = Flag()
-    let host = host
-    Task { await host.register(StuckModule(forMs: Self.hangsForMs) { hangs.isSet = true }) }
-    while !hangs.isSet { try? await Task.sleep(for: .milliseconds(1)) }
+  private func hangHost() async -> StuckModule {
+    let stuck = StuckModule(mostMs: hangsForMs)
+    await stuck.hang(host)
+    return stuck
   }
 
   /// A finger report, as if the trackpad had sent it now.
@@ -141,13 +149,5 @@ struct ScrollRun {
 
   private func sleep(ms: Double) {
     if ms > 0 { Thread.sleep(forTimeInterval: ms / 1000) }
-  }
-}
-
-private final class Flag: Sendable {
-  private let value = Atomic<Bool>(false)
-  var isSet: Bool {
-    get { value.load(ordering: .acquiring) }
-    set { value.store(newValue, ordering: .releasing) }
   }
 }

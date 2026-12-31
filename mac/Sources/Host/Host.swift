@@ -283,7 +283,7 @@ extension Host {
     guard isGateOpen, opening == gateOpening else { return }
     switch news {
     case .switchedOnAgain(let count):
-      log("scrolling: macOS had switched it off, \(count) within a minute")
+      log("scrolling: macOS had switched it off, \(count) times lately")
     case .gaveUp(let problem):
       scrollProblem = problem
       log("scrolling: \(problem.message)")

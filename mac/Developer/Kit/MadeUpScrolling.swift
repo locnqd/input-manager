@@ -42,6 +42,7 @@ public final class MadeUpTap: ScrollTap {
       var watcher: ScrollWatcher?
       var isSwitchedOff = false
       var canBeOpened = true
+      var isAllowed = true
       var staysOff = false
     }
     fileprivate let state = Mutex(State())
@@ -52,6 +53,8 @@ public final class MadeUpTap: ScrollTap {
     public func forbidOpening(_ isForbidden: Bool) {
       state.withLock { $0.canBeOpened = !isForbidden }
     }
+    /// The user takes the permission away, or gives it back.
+    public func allow(_ isAllowed: Bool) { state.withLock { $0.isAllowed = isAllowed } }
     /// It cannot be switched on again.
     public func breakDown() { state.withLock { $0.staysOff = true } }
 
@@ -88,9 +91,11 @@ public final class MadeUpTap: ScrollTap {
 
   public init(player: Player) { self.player = player }
 
+  public var isAllowed: Bool { player.state.withLock { $0.isAllowed } }
+
   public func open(for watcher: ScrollWatcher) -> Bool {
     player.state.withLock { state in
-      guard state.canBeOpened else { return false }
+      guard state.canBeOpened, state.isAllowed else { return false }
       state.watcher = watcher
       state.isSwitchedOff = false
       return true

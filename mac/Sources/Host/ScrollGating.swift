@@ -18,7 +18,7 @@ public protocol ScrollGating: AnyObject, Sendable {
 
 public enum ScrollGateNews: Sendable {
   /// macOS had switched the gate off because it was too slow, or for a reason
-  /// of its own. It works again.
+  /// of its own. It works again. `count` is how often that happened lately.
   case switchedOnAgain(count: Int)
   /// That happened too often. Scrolling is untouched from now on.
   case gaveUp(ModuleProblem)

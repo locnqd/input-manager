@@ -2,23 +2,40 @@ import Actions
 import CoreGraphics
 import Foundation
 import Host
+import Synchronization
+
+import class Host.Host  // Foundation has a Host too.
 
 /// A module that blocks the queue of the Host while it starts. It stands for
 /// any fault that makes the Host hang.
-public final class StuckModule: Module {
+public final class StuckModule: Module, Sendable {
   public let id = "stuck"
   public let title = "Stuck"
-  private let ms: Double
-  private let begins: @Sendable () -> Void
+  private let mostMs: Double
+  private let hangs = Atomic<Bool>(false)
+  private let isLetGo = DispatchSemaphore(value: 0)
 
-  public init(forMs ms: Double, begins: @escaping @Sendable () -> Void = {}) {
-    self.ms = ms
-    self.begins = begins
+  /// The Host hangs until `letGo`, or for this long.
+  public init(mostMs: Double) { self.mostMs = mostMs }
+
+  public var isHanging: Bool { hangs.load(ordering: .sequentiallyConsistent) }
+
+  /// Returns when the Host hangs.
+  public func hang(_ host: Host) async {
+    Task { await host.register(self) }
+    while !isHanging { try? await Task.sleep(for: .milliseconds(1)) }
+  }
+
+  /// False if the Host did not hang until now.
+  public func letGo() -> Bool {
+    defer { isLetGo.signal() }
+    return isHanging
   }
 
   public func start(sending _: @escaping @Sendable (ModuleEvent) -> Void) throws(ModuleProblem) {
-    begins()
-    Thread.sleep(forTimeInterval: ms / 1000)
+    hangs.store(true, ordering: .sequentiallyConsistent)
+    _ = isLetGo.wait(timeout: .now() + mostMs / 1000)
+    hangs.store(false, ordering: .sequentiallyConsistent)
   }
   public func stop() {}
 }

@@ -48,7 +48,8 @@ struct MenuContent: Equatable {
         ]
       }
     }
-    if let scrollProblem {
+    // Without the permission all is off, and the lines above say what to do.
+    if let scrollProblem, isEnabled, hasPermission {
       lines += [
         .separator,
         .text("Scrolling is left as it is:"),

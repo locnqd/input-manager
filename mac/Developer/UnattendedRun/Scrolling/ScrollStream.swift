@@ -20,6 +20,7 @@ final class ScrollStream: Sendable {
     var sentAtMs: [Double] = []
     var arrivals: [Int: Arrival] = [:]
     var stoppedBecause: String?
+    var realWheel: RealWheel?
   }
 
   private static let mark: Int64 = 0x1A7E << 32
@@ -38,6 +39,8 @@ final class ScrollStream: Sendable {
 
   var sentCount: Int { state.withLock { $0.sentAtMs.count } }
   var stoppedBecause: String? { state.withLock { $0.stoppedBecause } }
+  /// The first step of a wheel that the run did not send itself.
+  var realWheel: RealWheel? { state.withLock { $0.realWheel } }
 
   /// Returns the number of the event, or nil if it was not sent.
   @discardableResult
@@ -65,7 +68,10 @@ final class ScrollStream: Sendable {
     let lines = event.getIntegerValueField(.scrollWheelEventDeltaAxis1)
     let pixels = event.getIntegerValueField(.scrollWheelEventPointDeltaAxis1)
     state.withLock { state in
-      guard state.sentAtMs.indices.contains(number) else { return }
+      guard state.sentAtMs.indices.contains(number) else {
+        if state.realWheel == nil { state.realWheel = RealWheel(event) }
+        return
+      }
       state.arrivals[number] = Arrival(
         delayMs: nowMs - state.sentAtMs[number], way: Int((lines != 0 ? lines : pixels).signum()))
     }
@@ -82,6 +88,29 @@ final class ScrollStream: Sendable {
     while numbers.contains(where: { arrival(of: $0) == nil }), clock.nowMs < endMs {
       Thread.sleep(forTimeInterval: 0.001)
     }
+  }
+}
+
+/// Which of the fields that came with macOS 27 a mouse wheel fills. Only a real
+/// one can tell, and the gate has to turn them too.
+struct RealWheel: Equatable, CustomStringConvertible {
+  var fillsRaw: Bool
+  var fillsAccelerated: Bool
+
+  /// Nil if the event is not a step of a wheel.
+  init?(_ event: CGEvent) {
+    guard event.getIntegerValueField(.scrollWheelEventIsContinuous) == 0 else { return nil }
+    let fills = { (fields: [CGEventField]) in
+      fields.contains { event.getDoubleValueField($0) != 0 }
+    }
+    fillsRaw = fills([.scrollWheelEventRawDeltaAxis1, .scrollWheelEventRawDeltaAxis2])
+    fillsAccelerated = fills([
+      .scrollWheelEventAcceleratedDeltaAxis1, .scrollWheelEventAcceleratedDeltaAxis2,
+    ])
+  }
+
+  var description: String {
+    "raw \(fillsRaw ? "filled" : "empty"), accelerated \(fillsAccelerated ? "filled" : "empty")"
   }
 }
 

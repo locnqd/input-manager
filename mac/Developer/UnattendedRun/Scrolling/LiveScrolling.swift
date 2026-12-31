@@ -47,7 +47,10 @@ enum LiveScrolling {
 
     let run = ScrollRun(stream: stream, makeTap: { SystemTap() })
     ending.add(run.end)
-    if let problem = await run.problem() { return problem }
+    let problem = await run.problem()
+    let wheel = stream.realWheel?.description ?? "nobody turned one"
+    print("the newer fields of a real wheel: \(wheel)")
+    if let problem { return problem }
     return forcedStop(stream)
   }
 

@@ -10,6 +10,8 @@ private let wholeFields: [CGEventField] = [
 ]
 private let fractionFields: [CGEventField] = [
   .scrollWheelEventFixedPtDeltaAxis1, .scrollWheelEventFixedPtDeltaAxis2,
+  .scrollWheelEventRawDeltaAxis1, .scrollWheelEventRawDeltaAxis2,
+  .scrollWheelEventAcceleratedDeltaAxis1, .scrollWheelEventAcceleratedDeltaAxis2,
 ]
 
 private func values(_ event: CGEvent) -> [Double] {
@@ -37,8 +39,12 @@ struct WheelTurnTests {
     event.setIntegerValueField(.scrollWheelEventPointDeltaAxis2, value: -53)
     event.setDoubleValueField(.scrollWheelEventFixedPtDeltaAxis1, value: 2.5)
     event.setDoubleValueField(.scrollWheelEventFixedPtDeltaAxis2, value: -0.25)
-    #expect(values(event) == [1, 1, 37, -53, 2.5, -0.25])
+    event.setDoubleValueField(.scrollWheelEventRawDeltaAxis1, value: 0.5)
+    event.setDoubleValueField(.scrollWheelEventRawDeltaAxis2, value: -1.5)
+    event.setDoubleValueField(.scrollWheelEventAcceleratedDeltaAxis1, value: 6)
+    event.setDoubleValueField(.scrollWheelEventAcceleratedDeltaAxis2, value: -7)
+    #expect(values(event) == [1, 1, 37, -53, 2.5, -0.25, 0.5, -1.5, 6, -7])
     event.turnWheel()
-    #expect(values(event) == [-1, -1, -37, 53, -2.5, 0.25])
+    #expect(values(event) == [-1, -1, -37, 53, -2.5, 0.25, -0.5, 1.5, -6, 7])
   }
 }

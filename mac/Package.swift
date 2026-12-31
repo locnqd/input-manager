@@ -78,7 +78,9 @@ let package = Package(
     .testTarget(
       name: "ScrollGateTests",
       dependencies: ["ScrollGate", "MouseModule", "DeveloperKit", "Host", "Actions", "InputCore"]),
-    .testTarget(name: "AppTests", dependencies: ["InputManager", "Host"]),
+    .testTarget(
+      name: "AppTests",
+      dependencies: ["InputManager", "DeveloperKit", "Host", "InputCore", "ScrollGate"]),
     .testTarget(
       name: "UnattendedRunTests",
       dependencies: ["unattended-run", "DeveloperKit", "ScrollGate", "Actions", "InputCore"]),
