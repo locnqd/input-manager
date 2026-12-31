@@ -14,6 +14,8 @@ set -eu
 installed=$1 app=$2 tool=$3 keep=$4
 shift 4
 beside="$installed.stand-in"
+name=$(basename "$installed")
+kept=
 
 refuse() { echo "Nothing was replaced: $1" >&2; exit 1; }
 
@@ -36,6 +38,7 @@ give_back() {
     mv "$beside/before" "$installed"
   fi
   rm -rf "$beside"
+  if [ -n "$kept" ] && [ ! -d "$kept/$name" ]; then rm -rf "$kept"; fi
 }
 
 # Also true for a link that leads nowhere.
@@ -52,12 +55,9 @@ trap 'exit 130' INT TERM HUP
 mkdir "$beside"
 copy "$tool" "$beside/tool" && copy "$app" "$beside/app" || refuse "the copy failed."
 if [ -e "$installed" ]; then
-  kept="$keep/$(date +%Y-%m-%d_%H%M%S)"
-  mkdir -p "$kept"
-  copy "$installed" "$kept/$(basename "$installed")" || {
-    rm -rf "$kept"
-    refuse "the copy of the installed app failed."
-  }
+  mkdir -p "$keep"
+  kept=$(mktemp -d "$keep/$(date +%Y-%m-%d_%H%M%S).XXXX")
+  copy "$installed" "$kept/$name" || refuse "the copy of the installed app failed."
   echo "The app that was there is kept in $kept"
 fi
 if there "$installed"; then mv "$installed" "$beside/before"; fi
