@@ -26,14 +26,19 @@ public final class PlayedTouches: Module {
   }
 
   private let player: Player
+  private let needs: ScrollNeeds
 
-  public init(player: Player) { self.player = player }
+  public init(player: Player, needs: ScrollNeeds = []) {
+    self.player = player
+    self.needs = needs
+  }
 
   public func start(
     sending send: @escaping @Sendable (ModuleEvent) -> Void
   ) throws(ModuleProblem) {
     player.starts.withLock { $0 += 1 }
     player.receiver.withLock { $0 = Player.Receiver(send: send) }
+    if !needs.isEmpty { send(.scrolling(needs)) }
   }
 
   public func stop() { player.receiver.withLock { $0 = nil } }

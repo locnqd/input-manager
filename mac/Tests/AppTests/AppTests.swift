@@ -37,6 +37,15 @@ struct MenuContentTests {
     #expect(!menu.isActive)
   }
 
+  @Test func scrollingThatIsLeftAloneIsExplained() {
+    let menu = MenuContent(
+      isEnabled: true, hasPermission: true, modules: [trackpad],
+      scrollProblem: ModuleProblem("macOS stopped it"))
+    #expect(menu.lines.contains(.text("macOS stopped it.")))
+    #expect(menu.lines.contains(.text("Turn Enabled off and on to try again.")))
+    #expect(menu.isActive, "the gestures go on")
+  }
+
   @Test func theIconIsPaleWhileDisabled() {
     #expect(!MenuContent(isEnabled: false, hasPermission: true, modules: [trackpad]).isActive)
   }

@@ -26,6 +26,9 @@ public final class ManualClock: HostClock {
     state.withLock { $0.nowMs = max($0.nowMs, ms) }
   }
 
+  /// The same, but nobody is woken up, as if the Host hung.
+  public func jump(toMs ms: Double) { state.withLock { $0.nowMs = max($0.nowMs, ms) } }
+
   private func nextRing(untilMs ms: Double) -> (DispatchQueue, @Sendable () -> Void)? {
     state.withLock { state in
       guard let at = state.ringsAtMs, at <= ms, let queue = state.queue, let ring = state.ring
