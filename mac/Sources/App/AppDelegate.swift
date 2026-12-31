@@ -96,6 +96,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
 
   private func show(_ status: HostStatus) {
     self.status = status
+    // The reason may be that the permission is gone.
+    if status.scrollProblem != nil { permission.check() }
     let content = MenuContent(
       isEnabled: isEnabled, hasPermission: permission.isGranted,
       searchProblem: searchTrouble.problem, modules: status.modules,

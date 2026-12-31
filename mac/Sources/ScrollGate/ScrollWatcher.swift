@@ -5,10 +5,13 @@ import Synchronization
 
 /// Watches the scroll events from one opening of the gate to its closing.
 public final class ScrollWatcher: Sendable {
-  /// If macOS switches the tap off this often within a minute, the gate gives
-  /// up: scrolling that stutters is worse than scrolling that is not changed.
-  static let mostSwitchedOff = 3
-  static let switchedOffCountsForMs = 60_000.0
+  /// If macOS switches the tap off this often, the gate gives up: scrolling
+  /// that stutters is worse than scrolling that is not changed. The second
+  /// limit is for a fault that comes back slowly.
+  private static let limits = [
+    (times: 3, withinMs: 60_000.0),
+    (times: 6, withinMs: 24 * 3_600_000.0),
+  ]
 
   private let orders: ScrollOrders
   private let clock: any HostClock
@@ -71,13 +74,29 @@ public final class ScrollWatcher: Sendable {
   private func wasSwitchedOff() {
     guard !isOver.load(ordering: .sequentiallyConsistent) else { return }
     let now = clock.nowMs
-    let count = switchedOffAtMs.withLock { times in
-      times.removeAll { now - $0 > Self.switchedOffCountsForMs }
+    let (count, isTooOften) = switchedOffAtMs.withLock { times in
       times.append(now)
-      return times.count
+      times.removeAll { now - $0 > Self.limits.last!.withinMs }
+      let isTooOften = Self.limits.contains { limit in
+        times.count { now - $0 <= limit.withinMs } >= limit.times
+      }
+      return (times.count, isTooOften)
     }
-    if count < Self.mostSwitchedOff, tap.switchOn() { return tell(.switchedOnAgain(count: count)) }
+    guard tap.isAllowed else {
+      return giveUp("macOS no longer lets Input Manager change scrolling")
+    }
+    if !isTooOften, tap.switchOn() { return tell(.switchedOnAgain(count: count)) }
+    giveUp("macOS stopped it from changing scrolling")
+  }
+
+  /// To be called if the tap is gone although nobody closed it.
+  func tapDied() {
+    guard !isOver.load(ordering: .sequentiallyConsistent) else { return }
+    giveUp("macOS stopped it from changing scrolling")
+  }
+
+  private func giveUp(_ why: String) {
     stop()
-    tell(.gaveUp(ModuleProblem("macOS stopped it from changing scrolling")))
+    tell(.gaveUp(ModuleProblem(why)))
   }
 }

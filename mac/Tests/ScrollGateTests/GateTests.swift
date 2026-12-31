@@ -21,7 +21,8 @@ private struct GateBench {
       let text =
         switch news {
         case .switchedOnAgain(let count): "on again \(count)"
-        case .gaveUp: "gave up"
+        case .gaveUp(let problem):
+          problem.message.contains("no longer lets") ? "not allowed" : "gave up"
         }
       all.withLock { $0.append(text) }
     }
@@ -137,14 +138,36 @@ struct SwitchedOffTests {
     #expect(bench.arrives == [true, true, true])
   }
 
-  @Test func oldTimesDoNotCount() throws {
+  /// Never three times within a minute, but again and again.
+  @Test(arguments: [30_001, 60_001, 14_400_000] as [Double])
+  func aFaultThatComesBackSlowlyEndsAsWell(everyMs: Double) throws {
     let bench = try GateBench()
-    for minute in 1...5 {
-      bench.clock.advance(toMs: Double(minute) * 60_001 + 1000)
+    for time in 1...1000 where bench.scrolling.isOpen {
+      bench.clock.advance(toMs: Double(time) * everyMs + 1000)
       bench.scrolling.switchOff()
     }
-    #expect(bench.scrolling.isOpen)
-    #expect(bench.news.seen == Array(repeating: "on again 1", count: 5))
+    #expect(!bench.scrolling.isOpen)
+    #expect(bench.news.seen == (1...5).map { "on again \($0)" } + ["gave up"])
+  }
+
+  /// Such as twice each time the Mac wakes up.
+  @Test func singleTimesAreSurvivedForEver() throws {
+    let bench = try GateBench()
+    for day in 1...30 {
+      bench.clock.advance(toMs: Double(day) * 24 * 3_600_001)
+      for _ in 1...2 { bench.scrolling.switchOff() }
+      #expect(bench.scrolling.isOpen)
+    }
+    #expect(!bench.news.seen.contains("gave up"))
+  }
+
+  /// A tap that is on without the permission would hold up all scrolling.
+  @Test func withoutThePermissionItIsNotSwitchedOnAgain() throws {
+    let bench = try GateBench()
+    bench.scrolling.allow(false)
+    bench.scrolling.switchOff()
+    #expect(!bench.scrolling.isOpen)
+    #expect(bench.news.seen == ["not allowed"])
   }
 
   @Test func ifItStaysOffItGivesUpAtOnce() throws {
