@@ -1,32 +1,66 @@
 #!/bin/sh
-# Lets a developer tool stand in for an installed app, and gives the place back.
+# Lets a developer tool stand in for an installed app while a command runs, and
+# gives the place back. Afterwards APP is installed.
 #
-#   scripts/stand-in.sh in  INSTALLED APP TOOL
-#   scripts/stand-in.sh out INSTALLED
+#   scripts/stand-in.sh INSTALLED APP TOOL KEEP COMMAND [ARGUMENT...]
 #
-# Both copies are made beside the installed app before anything is replaced. If
-# one fails, such as on a full disk, the installed app stays as it is. From then
-# on things are only renamed, which needs no room.
+# What was installed before is copied into a new folder in KEEP.
+#
+# All copies are made and compared before anything is replaced. `ditto` says
+# that all is well even if the disk was full. From then on things are only
+# renamed, which needs no room. If a copy fails or somebody stops the script
+# before that, the installed app stays as it is.
 set -eu
-installed=$2
+installed=$1 app=$2 tool=$3 keep=$4
+shift 4
 beside="$installed.stand-in"
 
-case "$1" in
-  in)
-    rm -rf "$beside"
-    mkdir -p "$beside"
-    if ! ditto "$3" "$beside/app" || ! ditto "$4" "$beside/tool"; then
-      rm -rf "$beside"
-      echo "Nothing was replaced: the copy failed." >&2
-      exit 1
-    fi
-    if [ -e "$installed" ]; then mv "$installed" "$beside/before"; fi
-    mv "$beside/tool" "$installed"
-    ;;
-  out)
-    [ -e "$beside/app" ] || exit 0
-    if [ -e "$installed" ]; then mv "$installed" "$beside/tool"; fi
+refuse() { echo "Nothing was replaced: $1" >&2; exit 1; }
+
+# Under its real name, a copy is always complete.
+copy() {
+  rm -rf "$2.part"
+  ditto "$1" "$2.part" || return 1
+  diff -r --no-dereference "$1/" "$2.part/" > /dev/null 2>&1 || return 1
+  mv "$2.part" "$2"
+}
+
+# Right at every moment, also after a run that was killed. The tool is copied
+# first, so an app beside the place without a tool means that the tool is in it.
+give_back() {
+  trap '' INT TERM HUP
+  if [ -d "$beside/app" ] && [ ! -d "$beside/tool" ]; then
+    if [ -d "$installed" ]; then mv "$installed" "$beside/used"; fi
     mv "$beside/app" "$installed"
-    rm -rf "$beside"
-    ;;
-esac
+  elif there "$beside/before" && ! there "$installed"; then
+    mv "$beside/before" "$installed"
+  fi
+  rm -rf "$beside"
+}
+
+# Also true for a link that leads nowhere.
+there() { [ -e "$1" ] || [ -L "$1" ]; }
+
+# One run at a time. The lock is gone when the last process that holds it is.
+mkdir -p "$(dirname "$installed")"
+exec 9< "$(dirname "$installed")"
+lockf -s -t 0 9 || refuse "another run is going on."
+give_back
+
+trap give_back EXIT
+trap 'exit 130' INT TERM HUP
+mkdir "$beside"
+copy "$tool" "$beside/tool" && copy "$app" "$beside/app" || refuse "the copy failed."
+if [ -e "$installed" ]; then
+  kept="$keep/$(date +%Y-%m-%d_%H%M%S)"
+  mkdir -p "$kept"
+  copy "$installed" "$kept/$(basename "$installed")" || {
+    rm -rf "$kept"
+    refuse "the copy of the installed app failed."
+  }
+  echo "The app that was there is kept in $kept"
+fi
+if there "$installed"; then mv "$installed" "$beside/before"; fi
+mv "$beside/tool" "$installed"
+
+"$@"

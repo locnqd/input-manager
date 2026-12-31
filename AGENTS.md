@@ -21,9 +21,9 @@ Run them in the top folder.
 - The core has no clock, no threads, no files and no word about macOS. Time comes in with each event.
 - Modules do not know each other. The Host stands between them and the core.
 - `Host.dropCore` is the only way to let go of a core: it frees scrolling and leaves out the touch that is going on.
-- An action may never come out late. Whatever can take long asks `Permit` again before it presses, clicks or opens something.
+- An action may never come out late, or in an app that came to the front after the gesture. Whatever can take long asks `Permit` again before it presses, clicks or opens something.
 - Every key and click goes through `Desktop.post`. Logs never hold selected text, clipboard contents or addresses.
-- **Never run `scripts/try-live.sh` or `unattended-run` unless the user said yes to it this time.** They press real keys. Tests use a made-up `Desktop`.
+- **Never run `scripts/try-live.sh`, `scripts/play-touches.sh` or `unattended-run` unless the user said yes to it this time.** They press real keys. Tests use a made-up `Desktop`.
 - No outside packages, neither in Rust nor in Swift.
 - `core/include/input_core.h` and `core/src/c_api.rs` say the same thing twice: change both together.
 - The permission the app needs is under Privacy & Security > "System & App Protection Override" (seen on macOS 27.3). The page "Accessibility" only takes assistive apps. App text and docs name the right page.

@@ -35,15 +35,23 @@ The Host only keeps what the core says about scrolling. Nothing holds back scrol
 
 ## Late is worse than never
 
-A key goes to the window that is in front when it is pressed. If something holds up an action for seconds, that may be another window, and ⌘W closes the wrong one. So each action carries the time at which it was due, and is dropped if it is more than **1 second** old when its turn comes.
+A key goes to the window that is in front when it is pressed. If something holds up an action, that may be another window, and ⌘W closes the wrong one. So each action carries the time at which it was due. When its turn comes, it is dropped in two cases:
 
-*Example:* A search looks for a link, and the app in front does not answer for 2 seconds. Meanwhile, at 500, a swipe asks for "close tab". The search ends at 2000 without opening anything, and "close tab" is dropped.
+- **Another app came to the front since then.** The app remembers when that last happened.
+- **It is more than 1 second old.**
+
+*Example:* A search looks for a link until 700. Meanwhile, at 300, a swipe asks for "close tab", and at 600 you go to another app. At 700 it is the turn of "close tab": 600 is later than 300, so it is dropped. If you swipe at 650, in the new app, it runs. If you stay but the search takes until 2000, "close tab" is dropped because it is too old.
+
+Mission Control, Launchpad and Spotlight look the same in every app, so only the second rule counts for them.
+
+**What it cannot tell:** another window or tab of the *same* app. If you change windows within that second, a held up action lands in the new one. To notice that, the app would have to ask the app in front about its window for every action, and that app may take long to answer. A few ms also pass until macOS says that another app is in front.
 
 **Why 1 second:** In ordinary use only another action holds up an action. The slowest is a search with nothing selected: 195 ms, and then the look for a link, which is over within a few 100 ms. By 1 second you have seen that nothing happened, and may have gone on.
 
 - The time counts from the gesture, also if the timer or the Host was late.
-- What can take long looks at the time again afterwards: a search before it presses ⌘C and before it opens anything, a click before it is made.
+- What can take long checks both again afterwards: a search before it presses ⌘C and before it opens anything, a click before it is made.
 - Another app has 0.2 seconds for each question about its windows.
+- An app that is never in front can be slowed down by macOS ("App Nap"), and its timers ring late then. Apple names no exception for apps in the menu bar. So while a gesture can come, Input Manager asks macOS not to do that. The Mac and its screen still go to sleep on their own.
 - What waits is also dropped when the app or a module is switched off, when you quit, and when the Mac goes to sleep. An action that has begun ends properly: keys are released, and the clipboard is given back.
 
 The one tap that may still act late is [quirk 4](../reference/quirks.md), which comes from the core and is kept on purpose.
@@ -59,7 +67,7 @@ There is no way to ask every app what is selected, except to copy it. So the cli
 
 **What can still get lost:** If the app in front answers after more than 180 ms, its copy stays on the clipboard. If Input Manager is killed between steps 2 and 3, so does the selected text. A normal quit waits for step 3.
 
-**When a search does nothing:** The first time, a note below the menu bar icon says why, and from then on the menu does. If macOS does not allow reading the clipboard, a button in the menu makes macOS ask. If something on the clipboard cannot be kept, copying something else helps.
+**When a search does nothing:** That is so if the clipboard cannot be read or kept, or if the search took more than a second. The first time, a note below the menu bar icon says why, and from then on the menu does. If macOS does not allow reading the clipboard, a button in the menu makes macOS ask. If something on the clipboard cannot be kept, copying something else helps. If you went to another app or switched the app off, it ends without a word.
 
 ## When something goes wrong
 

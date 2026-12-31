@@ -33,7 +33,9 @@ You see `RESULT: passed` twice: once for the guard, once for the keys. In betwee
 - The clipboard is only used if everything on it can be given back. It says so if not, and leaves out copy and paste.
 
 ## What it changes
-While it runs, a developer tool stands in for `~/Applications/Input Manager.app`, because the permission belongs to that place and name. Afterwards the new build of the app is there. What was there before is kept in `dist/before/`. Both are copied beside the installed app before anything is replaced, so a full disk changes nothing.
+While it runs, a developer tool stands in for `~/Applications/Input Manager.app`, because the permission belongs to that place and name. Afterwards the new build of the app is there. What was there before is kept in `dist/before/`. All copies are made and compared before anything is replaced. If one is not complete, such as on a full disk, or if you stop the script before that, the installed app stays as it is. After that, the script puts the new build in place even if you stop it. If it was killed, the next run puts things right first.
+
+Only one run can go on at a time.
 
 If you stop the script by hand, TextEdit or its test file may stay open.
 
