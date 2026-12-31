@@ -33,7 +33,7 @@ struct GestureCoreTests {
         atMs: 1000 + Double(step) * 8, device: 1, fingers: 3,
         points: points(3, up: Float(step) * 0.02))
     }
-    #expect(commands.contains(.blockScroll(.everything)))
+    #expect(commands.contains(.blockScroll(.everything, atMostMs: 1000)))
     let action = Command.run(.missionControl, .swipe(fingers: 3, isUp: true))
     #expect(!commands.contains(action))
 

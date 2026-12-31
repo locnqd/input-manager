@@ -21,7 +21,10 @@ struct MenuContent: Equatable {
   /// The icon is pale while no gesture can work.
   var isActive: Bool
 
-  init(isEnabled: Bool, hasPermission: Bool, modules: [HostStatus.Module]) {
+  init(
+    isEnabled: Bool, hasPermission: Bool, modules: [HostStatus.Module],
+    scrollProblem: ModuleProblem? = nil
+  ) {
     lines = [.button("Enabled", isOn: isEnabled, .setEnabled(!isEnabled)), .separator]
     if !hasPermission {
       lines += [
@@ -36,6 +39,14 @@ struct MenuContent: Equatable {
       let runs = module.isOn && module.problem == nil
       lines.append(.button(module.title, isOn: runs, .setModule(module.id, isOn: !runs)))
       if let problem = module.problem { lines.append(.text("  \(problem.message)")) }
+    }
+    if let scrollProblem {
+      lines += [
+        .separator,
+        .text("Scrolling is left as it is:"),
+        .text("\(scrollProblem.message)."),
+        .text("Turn Enabled off and on to try again."),
+      ]
     }
     lines += [.separator, .button("Quit Input Manager", .quit)]
     isActive =

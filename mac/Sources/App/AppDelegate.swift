@@ -2,6 +2,8 @@ import Actions
 import AppKit
 import Host
 import InputCore
+import MouseModule
+import ScrollGate
 import TrackpadModule
 import os
 
@@ -31,13 +33,17 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     let host = Host(
       makeCore: { try GestureCore(settings: settings) },
       runAction: { actions.run($0, for: $1) },
+      scrollGate: ScrollGate(),
       statusChanged: { [weak self] status in
         Task { @MainActor in self?.show(status) }
       },
       // The Host only names gestures, actions and modules.
       log: { log.info("\($0, privacy: .public)") })
     self.host = host
-    Task { await host.register(TrackpadModule()) }
+    Task {
+      await host.register(TrackpadModule(holdsBackScrolling: settings.mayHoldBackScrolling))
+      await host.register(MouseModule(), isOn: false)
+    }
 
     permission.changed = { [weak self] in self?.update() }
     permission.check()
@@ -66,7 +72,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     self.status = status
     menu?.show(
       MenuContent(
-        isEnabled: isEnabled, hasPermission: permission.isGranted, modules: status.modules))
+        isEnabled: isEnabled, hasPermission: permission.isGranted, modules: status.modules,
+        scrollProblem: status.scrollProblem))
   }
 
   private func obey(_ command: MenuCommand) {

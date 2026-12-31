@@ -23,10 +23,18 @@ pub enum Command {
         /// What it is set to do.
         action: Action,
     },
-    /// Block this kind of scrolling, until the next command of this kind.
+    /// Block this kind of scrolling, until the next command of this kind but
+    /// never longer than `at_most_ms`. While fingers hold it, each report says
+    /// it anew, so it only runs out if the core is not asked any more.
+    ///
     /// A new core begins with nothing blocked and does not know what the one
     /// before it blocked: whoever replaces or frees a core frees scrolling first.
-    BlockScroll(ScrollBlock),
+    BlockScroll {
+        /// What to hold back.
+        block: ScrollBlock,
+        /// Counted from the time of the event that this answers.
+        at_most_ms: f64,
+    },
     /// Send [`Event::Wake`](crate::Event::Wake) after so many milliseconds.
     /// It replaces an earlier wish: one timer is enough.
     WakeAfter {

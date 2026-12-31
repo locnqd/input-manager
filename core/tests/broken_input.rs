@@ -165,8 +165,9 @@ fn endless_frames_do_nothing_and_ask_for_few_wake_ups() {
         commands += core.handle(Event::Touch { at_ms, frame }).len();
         commands += core.handle(Event::Wake { at_ms }).len();
     }
-    // One wish after each wake-up, and a few at the beginning.
-    assert!(commands <= 200_010, "{commands}");
+    // For each report one end time for the block, after each wake-up one wish,
+    // and a few at the beginning.
+    assert!(commands <= 400_010, "{commands}");
 }
 
 #[test]
@@ -279,7 +280,10 @@ fn a_clock_that_starts_anew_drops_what_was_going_on() {
     touch(1_000_000.0, 4);
     let restarted = touch(50.0, 4);
     assert!(
-        restarted.contains(&Command::BlockScroll(ScrollBlock::Nothing)),
+        restarted.contains(&Command::BlockScroll {
+            block: ScrollBlock::Nothing,
+            at_most_ms: 0.0
+        }),
         "{restarted:?}"
     );
     touch(60.0, 3);

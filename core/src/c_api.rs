@@ -84,6 +84,7 @@ pub struct CPoint {
 #[derive(Debug, Clone, Copy, PartialEq, Default)]
 pub struct CCommand {
     wake_after_ms: f64,
+    block_at_most_ms: f64,
     kind: i32,
     action: i32,
     scroll_block: i32,
@@ -94,7 +95,7 @@ pub struct CCommand {
 
 // The header asserts the same sizes, and a test compares the order of the fields.
 const _: () = assert!(size_of::<CSettings>() == 160);
-const _: () = assert!(size_of::<CCommand>() == 24);
+const _: () = assert!(size_of::<CCommand>() == 32);
 
 #[unsafe(no_mangle)]
 pub extern "C" fn input_core_default_settings() -> CSettings {
@@ -278,8 +279,9 @@ impl From<&Command> for CCommand {
                     ..empty
                 },
             },
-            Command::BlockScroll(block) => CCommand {
+            Command::BlockScroll { block, at_most_ms } => CCommand {
                 kind: 3,
+                block_at_most_ms: at_most_ms,
                 scroll_block: match block {
                     ScrollBlock::Nothing => 0,
                     ScrollBlock::Momentum => 1,
@@ -491,6 +493,7 @@ mod tests {
             CCommand,
             "InputCoreCommand",
             wake_after_ms,
+            block_at_most_ms,
             kind,
             action,
             scroll_block,

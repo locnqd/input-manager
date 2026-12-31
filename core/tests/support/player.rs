@@ -63,7 +63,7 @@ impl Player {
         })
     }
 
-    /// What is blocked now.
+    /// What is blocked now, if nobody frees it by himself.
     #[allow(dead_code)] // only some tests ask
     pub fn blocked(&self) -> ScrollBlock {
         let last = self
@@ -71,7 +71,7 @@ impl Player {
             .iter()
             .rev()
             .find_map(|(_, command)| match command {
-                Command::BlockScroll(block) => Some(*block),
+                Command::BlockScroll { block, .. } => Some(*block),
                 _ => None,
             });
         last.unwrap_or(ScrollBlock::Nothing)

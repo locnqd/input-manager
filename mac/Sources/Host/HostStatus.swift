@@ -18,9 +18,12 @@ public struct HostStatus: Equatable, Sendable {
 
   public var isEnabled: Bool
   public var modules: [Module]
+  /// Set if scrolling cannot be changed. The modules go on without it.
+  public var scrollProblem: ModuleProblem?
 
-  public init(isEnabled: Bool, modules: [Module]) {
+  public init(isEnabled: Bool, modules: [Module], scrollProblem: ModuleProblem? = nil) {
     self.isEnabled = isEnabled
     self.modules = modules
+    self.scrollProblem = scrollProblem
   }
 }

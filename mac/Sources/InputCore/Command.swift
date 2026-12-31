@@ -3,7 +3,8 @@ import CInputCore
 /// Something the app has to do now. `core/src/command.rs` explains each one.
 public enum Command: Equatable, Sendable {
   case run(Action, Gesture)
-  case blockScroll(ScrollBlock)
+  /// Ends by itself after so long, whatever else happens.
+  case blockScroll(ScrollBlock, atMostMs: Double)
   /// Replaces the wish before it: one timer is enough.
   case wake(afterMs: Double)
   case touchDataUnusable
@@ -57,7 +58,7 @@ extension Command {
       self = .run(command.action, .swipe(fingers: fingers, isUp: command.swipe_is_up))
     case INPUT_CORE_BLOCK_SCROLL:
       guard let block = ScrollBlock(command.scroll_block) else { return nil }
-      self = .blockScroll(block)
+      self = .blockScroll(block, atMostMs: command.block_at_most_ms)
     case INPUT_CORE_WAKE_AFTER:
       self = .wake(afterMs: command.wake_after_ms)
     case INPUT_CORE_TOUCH_DATA_UNUSABLE:
