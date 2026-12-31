@@ -14,7 +14,9 @@ public struct MacDesktop: Desktop {
   public var nowMs: Double { Self.uptimeMs }
   static var uptimeMs: Double { Double(DispatchTime.now().uptimeNanoseconds) / 1_000_000 }
 
-  public var frontAppSinceMs: Double { FrontAppWatch.shared.sinceMs }
+  public func isSameAppInFront(asAtMs ms: Double) -> Bool {
+    FrontAppWatch.shared.isSameApp(asAtMs: ms)
+  }
 
   public func sleep(ms: Double) {
     Thread.sleep(forTimeInterval: ms / 1000)

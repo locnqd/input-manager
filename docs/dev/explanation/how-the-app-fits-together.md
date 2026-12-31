@@ -40,7 +40,7 @@ What happens to scrolling meanwhile is on [its own page](how-scrolling-is-held-b
 
 A key goes to the window that is in front when it is pressed. If something holds up an action, that may be another window, and ⌘W closes the wrong one. So each action carries the time at which it was due. When its turn comes, it is dropped in two cases:
 
-- **Another app came to the front since then.** The app remembers when that last happened.
+- **Another app is in front now than at that time.** If the same one is back, the action still runs: a browser that opens a link in the background is in front for a moment too. A gesture made in that very moment is dropped, because nobody knows which of the two windows it was meant for.
 - **It is more than 1 second old.**
 
 *Example:* A search looks for a link until 700. Meanwhile, at 300, a swipe asks for "close tab", and at 600 you go to another app. At 700 it is the turn of "close tab": 600 is later than 300, so it is dropped. If you swipe at 650, in the new app, it runs. If you stay but the search takes until 2000, "close tab" is dropped because it is too old.
@@ -49,7 +49,7 @@ Mission Control, Launchpad and Spotlight look the same in every app, so only the
 
 **What it does not prevent:** A tap that may become a double tap waits for up to 350 ms before its action is due. If you go to another app in that time, the action lands there, as in MacGesture 4.5.3.
 
-**What it cannot tell:** another window or tab of the *same* app. If you change windows within that second, a held up action lands in the new one. To notice that, the app would have to ask the app in front about its window for every action, and that app may take long to answer. A few ms also pass until macOS says that another app is in front.
+**What it cannot tell:** another window or tab of the *same* app. If you change windows within that second, a held up action lands in the new one. To notice that, the app would have to ask the app in front about its window for every action, and that app may take long to answer. A few ms also pass until macOS says that another app is in front. And a panel such as Spotlight or a launcher takes the keys without counting as the app in front, so a held up key can land there.
 
 **Why 1 second:** In ordinary use only another action holds up an action. The slowest is a search with nothing selected: 195 ms, and then the look for a link, which is over within a few 100 ms. By 1 second you have seen that nothing happened, and may have gone on.
 

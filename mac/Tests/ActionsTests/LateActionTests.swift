@@ -173,18 +173,55 @@ struct OtherAppTests {
     #expect(desktop.fakeClipboard.contents() == before)
   }
 
-  @Test func itIsKnownSinceWhenAnAppIsInFront() {
+  /// A browser that opens a link in the background is in front for a moment.
+  @Test func whoIsBackInTimeGetsTheAction() {
+    let desktop = FakeDesktop(app: mail, link: link)
+    desktop.linkTakesMs = 505
+    let queue = ActionQueue(desktop: desktop)
+    queue.run(.searchGoogle, for: gesture, dueAtMs: 0)
+    queue.settle()
+    // The link is open at 700. The next gesture came before.
+    #expect(desktop.nowMs == 700)
+    (desktop.leavesAtMs, desktop.isBackAtMs) = (650, 690)
+    queue.run(.closeTab, for: gesture, dueAtMs: 600)
+    queue.settle()
+    #expect(desktop.log.suffix(2) == ["700 cmd 13 down", "715 cmd 13 up"])
+  }
+
+  /// Nobody knows which of the two windows it was meant for.
+  @Test func aGestureInTheAppInBetweenIsDropped() {
+    let desktop = FakeDesktop()
+    (desktop.leavesAtMs, desktop.isBackAtMs) = (650, 690)
+    desktop.sleep(ms: 700)
+    let queue = ActionQueue(desktop: desktop)
+    queue.run(.closeTab, for: gesture, dueAtMs: 660)
+    queue.settle()
+    #expect(desktop.log.isEmpty)
+  }
+
+  @Test func itIsKnownWhichAppWasInFront() {
     let app = Mutex<pid_t?>(1)
-    let nowMs = Mutex(1000.0)
+    let nowMs = Mutex(0.0)
     let watch = FrontAppWatch(
       look: { app.withLock { $0 } }, nowMs: { nowMs.withLock { $0 } })
-    #expect(watch.sinceMs == -.infinity)
-    app.withLock { $0 = 2 }
-    #expect(watch.sinceMs == 1000)
-    nowMs.withLock { $0 = 2000 }
-    #expect(watch.sinceMs == 1000)
-    app.withLock { $0 = 1 }
-    #expect(watch.sinceMs == 2000)
+    func go(to next: pid_t?, atMs ms: Double) {
+      app.withLock { $0 = next }
+      nowMs.withLock { $0 = ms }
+      watch.lookAgain()
+    }
+    #expect(watch.isSameApp(asAtMs: -5))
+    go(to: 2, atMs: 1000)
+    #expect(!watch.isSameApp(asAtMs: 999))
+    #expect(watch.isSameApp(asAtMs: 1000))
+    go(to: 1, atMs: 2000)
+    #expect(watch.isSameApp(asAtMs: 999))
+    #expect(!watch.isSameApp(asAtMs: 1999))
+    #expect(watch.isSameApp(asAtMs: 2000))
+
+    // What is long ago is forgotten, and then nothing is the same.
+    for change in 0..<200 { go(to: pid_t(change % 2 + 1), atMs: 3000 + Double(change)) }
+    #expect(!watch.isSameApp(asAtMs: 0))
+    #expect(watch.isSameApp(asAtMs: 3199))
   }
 }
 

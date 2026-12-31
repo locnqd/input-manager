@@ -25,6 +25,8 @@ final class FakeDesktop: Desktop, @unchecked Sendable {
   var afterLink: @Sendable () -> Void = {}
   /// Another app is in front from then on.
   var leavesAtMs = Double.infinity
+  /// And the first one again from then on.
+  var isBackAtMs = Double.infinity
 
   private let written = Mutex<[String]>([])
   var log: [String] { written.withLock { $0 } }
@@ -41,7 +43,8 @@ final class FakeDesktop: Desktop, @unchecked Sendable {
 
   var nowMs: Double { fakeClipboard.nowMs }
   func sleep(ms: Double) { fakeClipboard.wait(ms: ms) }
-  var frontAppSinceMs: Double { nowMs < leavesAtMs ? -.infinity : leavesAtMs }
+  func isSameAppInFront(asAtMs ms: Double) -> Bool { isAway(atMs: ms) == isAway(atMs: nowMs) }
+  private func isAway(atMs ms: Double) -> Bool { ms >= leavesAtMs && ms < isBackAtMs }
 
   func post(_ input: Input) {
     switch input {
@@ -67,7 +70,7 @@ final class FakeDesktop: Desktop, @unchecked Sendable {
     failed()
   }
   func frontApp(at point: CGPoint) -> FrontApp? {
-    point == pointer && nowMs < leavesAtMs ? app : nil
+    point == pointer && !isAway(atMs: nowMs) ? app : nil
   }
   func link(at point: CGPoint, in _: FrontApp, while _: () -> Bool) -> Link? {
     sleep(ms: linkTakesMs)

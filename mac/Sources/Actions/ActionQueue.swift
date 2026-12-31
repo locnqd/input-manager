@@ -7,8 +7,8 @@ import Synchronization
 /// Runs one action after the other, so that their keys never mix. It has a queue
 /// of its own: while an action waits, the Host goes on.
 ///
-/// An action is dropped if it could not start in time, or if another app came to
-/// the front meanwhile: it was meant for the window that was there. `Permit`
+/// An action is dropped if it could not start in time, or if another app is in
+/// front by then: it was meant for the window that was there. `Permit`
 /// holds the rules.
 public final class ActionQueue: Sendable {
   /// Some apps miss a key that is released at once.
@@ -48,7 +48,7 @@ public final class ActionQueue: Sendable {
     let permit = Permit(
       isCurrent: { [self] in door.withLock { $0.isOpen && $0.run == now.run } },
       isInTime: { desktop.nowMs - dueAtMs <= Permit.mostAgeMs },
-      isInSameApp: { !action.isForAppInFront || desktop.frontAppSinceMs <= dueAtMs })
+      isInSameApp: { !action.isForAppInFront || desktop.isSameAppInFront(asAtMs: dueAtMs) })
     queue.async {
       if let refusal = permit.refusal { return self.drop(action, because: refusal) }
       self.start(action, for: gesture, now.settings, permit)
