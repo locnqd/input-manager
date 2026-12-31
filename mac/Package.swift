@@ -18,7 +18,7 @@ let package = Package(
     // The settings file. It knows nothing about what the settings mean.
     .target(name: "SettingsStorage"),
     // Stands between the modules, the core and the actions.
-    .target(name: "Host", dependencies: ["InputCore"]),
+    .target(name: "Host", dependencies: ["InputCore", "SettingsStorage"]),
     .target(
       name: "TrackpadModule", dependencies: ["Host", "InputCore"], path: "Sources/Modules/Trackpad"),
     .target(name: "MouseModule", dependencies: ["Host"], path: "Sources/Modules/Mouse"),
@@ -58,7 +58,8 @@ let package = Package(
 
     .testTarget(name: "InputCoreTests", dependencies: ["InputCore"]),
     .testTarget(name: "SettingsStorageTests", dependencies: ["SettingsStorage"]),
-    .testTarget(name: "HostTests", dependencies: ["Host", "DeveloperKit", "InputCore"]),
+    .testTarget(
+      name: "HostTests", dependencies: ["Host", "DeveloperKit", "InputCore", "SettingsStorage"]),
     .testTarget(name: "ActionsTests", dependencies: ["Actions", "InputCore"]),
     .testTarget(
       name: "TrackpadModuleTests",

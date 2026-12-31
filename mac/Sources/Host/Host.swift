@@ -110,10 +110,27 @@ extension Host {
     update()
   }
 
-  /// Goes on with other settings, which `makeCore` puts into the core.
-  public func replaceCore(_ makeCore: @escaping @Sendable () throws -> any Recognizer) {
-    self.makeCore = makeCore
-    dropCore()
+  /// Goes on with other settings from now on, without a restart. First what was
+  /// begun leads to nothing: scrolling is free, and what waits is dropped. The
+  /// changes are made in the order of the calls.
+  public nonisolated func change(to settings: HostSettings) {
+    queue.async { self.assumeIsolated { $0.take(settings) } }
+  }
+
+  private func take(_ settings: HostSettings) {
+    forget()
+    makeCore = settings.makeCore
+    settings.changeActions()
+    for (id, section) in settings.sections {
+      slots.first { $0.module.id == id }?.module.take(section)
+    }
+    for (id, isOn) in settings.modulesOn {
+      // A module that is still on keeps its problem.
+      if slots.contains(where: { $0.module.id == id && $0.isOn != isOn }) {
+        setModule(id, isOn: isOn)
+      }
+    }
+    setEnabled(settings.isEnabled)
   }
 
   /// Opens all devices anew, such as after the Mac slept.
