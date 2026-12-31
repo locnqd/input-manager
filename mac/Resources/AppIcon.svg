@@ -1,0 +1,19 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1024 1024">
+  <!-- A trackpad with three fingers that move up, on the usual rounded square. -->
+  <defs>
+    <linearGradient id="sky" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0" stop-color="#4b7bf5"/>
+      <stop offset="1" stop-color="#2a3fb0"/>
+    </linearGradient>
+  </defs>
+  <rect x="100" y="100" width="824" height="824" rx="186" fill="url(#sky)"/>
+  <rect x="232" y="292" width="560" height="440" rx="76" fill="#ffffff" fill-opacity="0.16" stroke="#ffffff" stroke-width="30"/>
+  <g fill="none" stroke="#ffffff" stroke-opacity="0.55" stroke-width="44" stroke-linecap="round">
+    <path d="M372 524V616M512 476V568M652 524V616"/>
+  </g>
+  <g fill="#ffffff">
+    <circle cx="372" cy="500" r="48"/>
+    <circle cx="512" cy="452" r="48"/>
+    <circle cx="652" cy="500" r="48"/>
+  </g>
+</svg>

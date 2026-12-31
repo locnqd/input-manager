@@ -19,6 +19,22 @@ esac
 app="$folder/Input Manager.app"
 version=$(sed -n 's/^version = "\(.*\)"$/\1/p' core/Cargo.toml)
 
+# Draws the one vector in every size that macOS asks for.
+make_icon() {
+  sizes=$(mktemp -d)
+  mkdir "$sizes/AppIcon.iconset"
+  for size in 16 32 128 256 512; do
+    for scale in 1 2; do
+      name="icon_${size}x${size}"
+      [ "$scale" = 1 ] || name="$name@2x"
+      sips --setProperty format png --resampleHeightWidth $((size * scale)) $((size * scale)) \
+        mac/Resources/AppIcon.svg --out "$sizes/AppIcon.iconset/$name.png" > /dev/null
+    done
+  done
+  iconutil --convert icns --output "$1" "$sizes/AppIcon.iconset"
+  rm -r "$sizes"
+}
+
 cargo build --release --manifest-path core/Cargo.toml
 swift build --package-path mac --configuration release --product "$product"
 binary="$(swift build --package-path mac --configuration release --show-bin-path)/$product"
@@ -26,6 +42,8 @@ binary="$(swift build --package-path mac --configuration release --show-bin-path
 rm -rf "$app"
 mkdir -p "$app/Contents/MacOS"
 cp "$binary" "$app/Contents/MacOS/InputManager"
+mkdir "$app/Contents/Resources"
+make_icon "$app/Contents/Resources/AppIcon.icns"
 cat > "$app/Contents/Info.plist" <<END
 <?xml version="1.0" encoding="UTF-8"?>
 <!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
@@ -34,6 +52,7 @@ cat > "$app/Contents/Info.plist" <<END
   <key>CFBundleIdentifier</key><string>io.github.locnqd.input-manager</string>
   <key>CFBundleName</key><string>Input Manager</string>
   <key>CFBundleExecutable</key><string>InputManager</string>
+  <key>CFBundleIconFile</key><string>AppIcon</string>
   <key>CFBundlePackageType</key><string>APPL</string>
   <key>CFBundleShortVersionString</key><string>$version</string>
   <key>CFBundleVersion</key><string>$version</string>
