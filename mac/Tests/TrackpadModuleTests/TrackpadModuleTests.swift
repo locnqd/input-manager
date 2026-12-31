@@ -93,7 +93,17 @@ struct TrackpadClockTests {
     #expect(clock.hostTime(ofSeconds: 60.96, arrivingAtMs: 69_083, startsTouch: false) == 69_080)
   }
 
-  @Test func noReportComesFromTheFuture() {
+  /// Or a tap would seem too short to be one.
+  @Test func aLateFirstReportDoesNotShortenTheTouch() {
+    var clock = TrackpadClock()
+    #expect(clock.hostTime(ofSeconds: 1, arrivingAtMs: 9060, startsTouch: true) == 9060)
+    #expect(clock.hostTime(ofSeconds: 1.008, arrivingAtMs: 9061, startsTouch: false) == 9068)
+    #expect(clock.hostTime(ofSeconds: 1.064, arrivingAtMs: 9064, startsTouch: false) == 9124)
+    // The next touch is lined up by itself.
+    #expect(clock.hostTime(ofSeconds: 1.2, arrivingAtMs: 9200, startsTouch: true) == 9200)
+  }
+
+  @Test func aClockThatJumpsIsLinedUpAnew() {
     var clock = TrackpadClock()
     _ = clock.hostTime(ofSeconds: 1, arrivingAtMs: 9000, startsTouch: true)
     #expect(clock.hostTime(ofSeconds: 5, arrivingAtMs: 9008, startsTouch: false) == 9008)
