@@ -59,7 +59,7 @@ The core never asks what time it is. It is told, with every event. When it needs
 
 ## When the data is wrong
 
-macOS does not document its touch data, so the core checks each report: positions far outside the trackpad, impossible finger counts, two fingers in exactly the same place. One such report spoils its touch: no action rather than a wrong one. Three in a row, or many with good ones in between, give the command "touch data is not usable".
+macOS does not document its touch data, so the core checks each report: positions far outside the trackpad, impossible finger counts, two fingers in exactly the same place. One such report spoils its touch: no action rather than a wrong one. Three such reports give the command "touch data is not usable". Each good touch in between makes up for one of them.
 
 If a trackpad falls silent in the middle of a touch for a second, the core forgets the touch and frees scrolling. Of two trackpads touched at once, the one touched first counts.
 

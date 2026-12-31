@@ -88,6 +88,6 @@ The waiting tap acts when that touch is judged, or when its window closes, which
 | A second tap ends exactly on the edge of the window, or a swipe takes exactly 3 seconds | The time of its own timer and rounding decide | The edge always counts |
 | Two trackpads are touched at once | Mixes the fingers of both, which can look like a gesture nobody made | Follows the one touched first, and ignores the other until it is released |
 | A trackpad falls silent while it is touched | Scrolling can stay blocked | After 1 second the touch is forgotten and scrolling is free |
-| A report cannot be true | Leaves out positions outside the trackpad and uses the rest | Drops the whole touch, and says so if there are three in a row, or many with good ones in between. A position just beyond the edge is still only left out |
+| A report cannot be true | Leaves out positions outside the trackpad and uses the rest | Drops the whole touch, and says so if it happens three times. Each good touch in between makes up for one. A position just beyond the edge is still only left out |
 | Search, when a double tap is set too | Copies the selected text while it still waits for a second tap | Copies when the search is certain, so it can come up to 180 ms later. A double tap no longer touches the clipboard |
 | 4-finger gestures only in browsers | Fixed when the app is built, not a setting | Not offered: they work in every app |

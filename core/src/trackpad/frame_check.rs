@@ -7,43 +7,42 @@ use crate::{Frame, Point};
 const MOST_FINGERS: usize = 11;
 /// Positions run from 0 to 1. A little beyond the edge is still believable.
 const BELIEVABLE: std::ops::RangeInclusive<f32> = -0.1..=1.1;
-/// Each strange report weighs as much as so many good ones. Data of which more
-/// than every ninth report is strange is therefore noticed sooner or later.
-const WEIGHT: u32 = 8;
-/// One strange report can be an accident. Three in a row cannot, and neither
-/// can many with good ones in between.
-const TOO_MUCH: u32 = 3 * WEIGHT;
+/// One strange report can be an accident. So many are not, unless there are as
+/// many good touches between them.
+const TOO_MANY: u32 = 3;
 
-/// Weighs strange reports against good ones.
+/// Weighs strange reports against good touches. Good reports do not count: one
+/// strange report spoils its whole touch, however good the others are.
 #[derive(Debug, Default)]
 pub(crate) struct FrameCheck {
-    weight: u32,
+    strange: u32,
     reported: bool,
 }
 
 impl FrameCheck {
     /// The number of fingers, or nothing if the report cannot be true.
-    pub(crate) fn fingers(&mut self, frame: &Frame) -> Option<u8> {
+    pub(crate) fn fingers(frame: &Frame) -> Option<u8> {
         let fingers = usize::try_from(frame.fingers).ok()?;
         let points = frame.points;
         let believable = fingers <= MOST_FINGERS
             && points.len() <= fingers
             && points.iter().all(is_believable)
             && !two_in_one_place(points);
-        if !believable {
-            return None;
-        }
-        self.weight = self.weight.saturating_sub(1);
-        self.reported &= self.weight > 0;
-        Some(fingers as u8)
+        believable.then_some(fingers as u8)
+    }
+
+    /// Counts a touch without any strange report, from landing to lifting.
+    pub(crate) fn count_good_touch(&mut self) {
+        self.strange = self.strange.saturating_sub(1);
+        self.reported &= self.strange > 0;
     }
 
     /// Counts one more strange report. True when it is the one that makes the
     /// data unusable. It says so again only after the data was good for a while.
     pub(crate) fn count_strange(&mut self) -> bool {
-        self.weight = (self.weight + WEIGHT).min(TOO_MUCH);
-        let is_too_much = self.weight == TOO_MUCH;
-        is_too_much && !std::mem::replace(&mut self.reported, is_too_much)
+        self.strange = (self.strange + 1).min(TOO_MANY);
+        let is_too_much = self.strange == TOO_MANY;
+        is_too_much && !std::mem::replace(&mut self.reported, true)
     }
 }
 

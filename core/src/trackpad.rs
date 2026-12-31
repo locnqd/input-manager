@@ -70,7 +70,7 @@ impl Trackpad {
 
     /// Handles one report of a trackpad.
     pub(crate) fn frame(&mut self, now: f64, frame: &Frame, commands: &mut Vec<Command>) {
-        let Some(fingers) = self.check.fingers(frame) else {
+        let Some(fingers) = FrameCheck::fingers(frame) else {
             return self.strange_frame(frame.device, commands);
         };
         if !self.devices.follows(frame.device, fingers > 0) {
@@ -82,6 +82,7 @@ impl Trackpad {
             Some(Moment::Landed) => self.taps.pause(),
             Some(Moment::Ended(touch)) => self.touch_ended(now, &touch, commands),
             Some(Moment::Released) => {
+                self.check.count_good_touch();
                 let tap = self.tap_at_release.take();
                 if let Some(taps) = tap.and_then(|fingers| self.taps.add(now, fingers)) {
                     self.run_taps(taps, commands);

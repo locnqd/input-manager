@@ -105,19 +105,27 @@ fn one_strange_frame_spoils_its_touch_and_the_tap_before_it() {
     }
 }
 
-/// Plays 1000 reports of which every `nth` cannot be true.
-fn play_every_nth_strange(nth: i32) -> Player {
+/// Plays 100 taps. Every `nth` report cannot be true.
+fn play_every_nth_strange(nth: usize) -> Player {
     let mut player = Player::new(Settings::default());
-    for i in 0..1000 {
-        let fingers = if i % nth == 0 { -1 } else { 1 };
-        player.rest(1000.0 + f64::from(i) * STEP, fingers);
+    let mut count = 0;
+    for i in 0..100 {
+        for (after, fingers, points) in tap(4).frames() {
+            count += 1;
+            let frame = Frame {
+                device: 0,
+                fingers: if count % nth == 0 { -1 } else { fingers },
+                points: &points,
+            };
+            player.touch(1000.0 + f64::from(i) * 1000.0 + after, frame);
+        }
     }
     player
 }
 
 #[test]
 fn strange_frames_between_good_ones_are_reported_once() {
-    for nth in 2..=8 {
+    for nth in 2..=tap(4).frames().len() {
         let player = play_every_nth_strange(nth);
         assert_eq!(count_unusable(&player), 1, "every {nth}th");
     }
@@ -125,9 +133,20 @@ fn strange_frames_between_good_ones_are_reported_once() {
 
 #[test]
 fn a_strange_frame_now_and_then_is_not_reported() {
-    for nth in [10, 50, 1000] {
+    for nth in [30, 50, 500] {
         let player = play_every_nth_strange(nth);
         assert_eq!(count_unusable(&player), 0, "every {nth}th");
+    }
+}
+
+#[test]
+fn gestures_that_never_act_are_always_reported() {
+    for nth in 1..100 {
+        let player = play_every_nth_strange(nth);
+        assert!(
+            player.actions().count() > 0 || count_unusable(&player) > 0,
+            "every {nth}th"
+        );
     }
 }
 
