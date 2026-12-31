@@ -16,15 +16,17 @@ struct ScrollRunTests {
     let obstacle = Mutex<String?>(nil)
     let posted = Atomic<Int>(0)
 
-    /// `reaches` says which events go through the tap at all.
+    /// `reaches` says which events go through the tap. The others pass beside it.
     func stream(reaches: @escaping @Sendable (CGEvent) -> Bool = { _ in true }) -> ScrollStream {
       let itself = Mutex<ScrollStream?>(nil)
-      let stream = ScrollStream(obstacle: { self.obstacle.withLock { $0 } }) { event in
-        self.posted.add(1, ordering: .relaxed)
-        if !reaches(event) || self.scrolling.send(event) {
-          itself.withLock { $0 }?.arrived(event)
-        }
-      }
+      let stream = ScrollStream(
+        obstacle: { self.obstacle.withLock { $0 } },
+        post: { event in
+          self.posted.add(1, ordering: .relaxed)
+          if !reaches(event) || self.scrolling.send(event) {
+            itself.withLock { $0 }?.arrived(event)
+          }
+        })
       itself.withLock { $0 = stream }
       return stream
     }
