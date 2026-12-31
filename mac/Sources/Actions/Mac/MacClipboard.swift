@@ -9,19 +9,25 @@ public struct MacClipboard: Clipboard {
 
   private var pasteboard: NSPasteboard { NSPasteboard(name: name) }
 
+  public var isReadable: Bool { pasteboard.accessBehavior == .alwaysAllow }
   public var changeCount: Int { pasteboard.changeCount }
   public var text: String? { pasteboard.string(forType: .string) }
   public var isEmpty: Bool { pasteboard.types?.isEmpty ?? true }
 
-  public func contents() -> ClipboardContents {
-    let items = pasteboard.pasteboardItems ?? []
-    return ClipboardContents(
-      items: items.map { item in
-        item.types.compactMap { type in
-          let data = item.data(forType: type) ?? (type.isMarker ? Data() : nil)
-          return data.map { ClipboardContents.Form(type: type.rawValue, data: $0) }
-        }
-      })
+  public func contents() -> ClipboardContents? {
+    // Without an answer it is not empty, but out of reach.
+    guard let items = pasteboard.pasteboardItems else { return isEmpty ? .init() : nil }
+    guard isEmpty == items.isEmpty else { return nil }
+    let read = items.map { item in item.types.map { Self.read($0, of: item) } }
+    guard !read.contains(where: { $0.contains(nil) }) else { return nil }
+    return ClipboardContents(items: read.map { $0.compactMap(\.self) })
+  }
+
+  private static func read(
+    _ type: NSPasteboard.PasteboardType, of item: NSPasteboardItem
+  ) -> ClipboardContents.Form? {
+    let data = item.data(forType: type) ?? (type.isMarker ? Data() : nil)
+    return data.map { ClipboardContents.Form(type: type.rawValue, data: $0) }
   }
 
   public func replace(with contents: ClipboardContents) {
@@ -34,6 +40,13 @@ public struct MacClipboard: Clipboard {
     }
     pasteboard.clearContents()
     if !items.isEmpty { pasteboard.writeObjects(items) }
+  }
+
+  /// Reads the clipboard only so that macOS asks the user whether the app may.
+  /// Until it has asked once, System Settings does not list the app. Returns
+  /// when the user has answered, so never call it where something waits.
+  public func letMacOSAsk() {
+    _ = pasteboard.pasteboardItems?.first.map { item in item.types.first.map(item.data) }
   }
 }
 

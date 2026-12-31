@@ -2,11 +2,14 @@ import Foundation
 
 /// The clipboard, as the actions use it.
 public protocol Clipboard: Sendable {
+  /// Whether macOS lets the app read it without asking the user.
+  var isReadable: Bool { get }
   /// Goes up with every change, whoever makes it.
   var changeCount: Int { get }
   var text: String? { get }
   var isEmpty: Bool { get }
-  func contents() -> ClipboardContents
+  /// Nil if something on it cannot be read.
+  func contents() -> ClipboardContents?
   func replace(with contents: ClipboardContents)
 }
 

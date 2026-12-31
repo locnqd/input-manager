@@ -6,7 +6,7 @@ import Synchronization
 
 /// Writes down what the actions do, with the time. Nothing reaches the Mac, and
 /// waiting takes no time.
-final class FakeDesktop: Desktop {
+final class FakeDesktop: Desktop, @unchecked Sendable {
   let fakeClipboard = FakeClipboard()
   var clipboard: any Clipboard { fakeClipboard }
   let pointer = CGPoint(x: 10, y: 20)
@@ -18,6 +18,13 @@ final class FakeDesktop: Desktop {
   /// selected.
   let copies: (text: String, afterMs: Double)?
   let opensLinks: Bool
+  /// How long it takes to find a link, and what happens at the end of it.
+  var linkTakesMs = 0.0
+  /// How long the browser takes to refuse a link.
+  var refusingTakesMs = 0.0
+  var afterLink: @Sendable () -> Void = {}
+  /// Another app is in front from then on.
+  var leavesAtMs = Double.infinity
 
   private let written = Mutex<[String]>([])
   var log: [String] { written.withLock { $0 } }
@@ -52,17 +59,27 @@ final class FakeDesktop: Desktop {
   func openInDefaultBrowser(_ url: URL, inBackground: Bool) {
     write("open \(url.absoluteString)\(inBackground ? " in background" : "")")
   }
-  func open(_ url: URL, in app: FrontApp) -> Bool {
+  func open(_ url: URL, in app: FrontApp, failed: @escaping @Sendable () -> Void) {
     write("open \(url.absoluteString) in the app")
-    return opensLinks
+    guard !opensLinks else { return }
+    sleep(ms: refusingTakesMs)
+    failed()
   }
-  func frontApp(at point: CGPoint) -> FrontApp? { point == pointer ? app : nil }
-  func link(at point: CGPoint, in _: FrontApp) -> Link? { point == pointer ? link : nil }
+  func frontApp(at point: CGPoint) -> FrontApp? {
+    point == pointer && nowMs < leavesAtMs ? app : nil
+  }
+  func link(at point: CGPoint, in _: FrontApp, while _: () -> Bool) -> Link? {
+    sleep(ms: linkTakesMs)
+    afterLink()
+    return point == pointer ? link : nil
+  }
 
   private func write(_ text: String) { written.withLock { $0.append("\(Int(nowMs)) \(text)") } }
 
-  private func name(_ modifiers: CGEventFlags) -> String {
-    (modifiers.contains(.maskCommand) ? "cmd " : "")
+  private func name(_ modifiers: CGEventFlags?) -> String {
+    // The keys that the user holds down stay as they are.
+    guard let modifiers else { return "held " }
+    return (modifiers.contains(.maskCommand) ? "cmd " : "")
       + (modifiers.contains(.maskShift) ? "shift " : "")
   }
 }
@@ -76,6 +93,9 @@ final class FakeClipboard: Clipboard {
     var changeCount = 1
     var toCome: [(atMs: Double, text: String)] = []
     var copiedWhileReading: String?
+    var isReadable = true
+    var isComplete = true
+    var readingTakesMs = 0.0
   }
   private let state = Mutex(State())
 
@@ -99,7 +119,25 @@ final class FakeClipboard: Clipboard {
     }
   }
 
-  func contents() -> ClipboardContents { state.withLock { $0.contents } }
+  var isReadable: Bool {
+    get { state.withLock { $0.isReadable } }
+    set { state.withLock { $0.isReadable = newValue } }
+  }
+  /// If not, some form on it cannot be read.
+  var isComplete: Bool {
+    get { state.withLock { $0.isComplete } }
+    set { state.withLock { $0.isComplete = newValue } }
+  }
+  /// As if an app or a question of macOS held it up.
+  var readingTakesMs: Double {
+    get { state.withLock { $0.readingTakesMs } }
+    set { state.withLock { $0.readingTakesMs = newValue } }
+  }
+
+  func contents() -> ClipboardContents? {
+    wait(ms: readingTakesMs)
+    return state.withLock { $0.isReadable && $0.isComplete ? $0.contents : nil }
+  }
 
   func replace(with contents: ClipboardContents) {
     state.withLock {

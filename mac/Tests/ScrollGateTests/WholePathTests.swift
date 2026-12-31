@@ -59,7 +59,7 @@ private struct PathBench {
     let (clock, scrolling, status) = (clock, scrolling, status)
     host = Host(
       clock: clock, makeCore: { try GestureCore(settings: Self.settings) },
-      runAction: { _, _ in },
+      runAction: { _, _, _ in },
       scrollGate: ScrollGate(clock: clock, makeTap: { MadeUpTap(player: scrolling) }),
       statusChanged: { new in status.latest.withLock { $0 = new } })
     await host.register(PlayedTouches(player: touches, needs: .heldBack))
@@ -147,6 +147,27 @@ struct WholePathTests {
     #expect(bench.itRollsOn)
     hang.end()
     host.settle()
+  }
+
+  /// The Host hears of the touches only when they are long over.
+  @Test func aLateHostHoldsBackNothingForOldTouches() async {
+    let bench = await PathBench()
+    let hang = Hang()
+    let host = bench.host
+    Task { await host.register(HangingModule(hang)) }
+    hang.begins()
+    for step in 0...10 {
+      let points = (0..<4).map {
+        Point(x: 0.3 + Float($0) * 0.1, y: 0.4 + Float(step) * 0.02)
+      }
+      bench.touches.touch(
+        TouchReport(atMs: 20_000 + Double(step) * 8, device: 1, fingers: 4, points: points))
+    }
+    bench.clock.jump(toMs: 23_000)
+    hang.end()
+    host.settle()
+    #expect(bench.fingersScroll)
+    #expect(bench.itRollsOn)
   }
 
   @Test func switchingOffInTheMiddleFreesScrolling() async {

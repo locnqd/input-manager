@@ -67,6 +67,30 @@ struct GuardTests {
   }
 }
 
+struct TestWindowTests {
+  /// Asking TextEdit takes a while.
+  @Test func aScreenThatIsLockedMeanwhileIsNoticed() {
+    var isLocked = false
+    let obstacle = TestWindow.obstacle(
+      on: { isLocked ? "the screen is locked" : nil },
+      in: {
+        isLocked = true
+        return nil
+      })
+    #expect(obstacle == "the screen is locked")
+  }
+
+  @Test func textEditOnlyQuitsIfNothingElseIsOpen() {
+    let window = TestWindow(file: URL(filePath: "/tmp/test.txt"))
+    #expect(window.isOnlyTestFile([URL(filePath: "/tmp/test.txt")]))
+    #expect(!window.isOnlyTestFile([URL(filePath: "/tmp/letter.txt")]))
+    // A new document that was never saved.
+    #expect(!window.isOnlyTestFile([nil]))
+    #expect(!window.isOnlyTestFile([URL(filePath: "/tmp/test.txt"), nil]))
+    #expect(!window.isOnlyTestFile([]))
+  }
+}
+
 struct WholeWayTests {
   private static let touches = URL(filePath: #filePath)
     .deletingLastPathComponent()
@@ -127,10 +151,11 @@ struct EndingTests {
 
 private final class StubDesktop: Desktop {
   private struct NoClipboard: Clipboard {
+    let isReadable = true
     let changeCount = 0
     let text: String? = nil
     let isEmpty = true
-    func contents() -> ClipboardContents { ClipboardContents() }
+    func contents() -> ClipboardContents? { ClipboardContents() }
     func replace(with _: ClipboardContents) {}
   }
 
@@ -144,7 +169,7 @@ private final class StubDesktop: Desktop {
   func post(_ input: Input) { inputs.withLock { $0.append(input) } }
   func notifyDock(_: DockMessage) {}
   func openInDefaultBrowser(_: URL, inBackground _: Bool) {}
-  func open(_: URL, in _: FrontApp) -> Bool { true }
+  func open(_: URL, in _: FrontApp, failed _: @escaping @Sendable () -> Void) {}
   func frontApp(at _: CGPoint) -> FrontApp? { nil }
-  func link(at _: CGPoint, in _: FrontApp) -> Link? { nil }
+  func link(at _: CGPoint, in _: FrontApp, while _: () -> Bool) -> Link? { nil }
 }

@@ -35,15 +35,18 @@ public struct IdleDesktop: Desktop {
   public func post(_ input: Input) {}
   public func notifyDock(_ message: DockMessage) {}
   public func openInDefaultBrowser(_ url: URL, inBackground: Bool) {}
-  public func open(_ url: URL, in app: FrontApp) -> Bool { false }
+  public func open(_ url: URL, in app: FrontApp, failed: @escaping @Sendable () -> Void) {}
   public func frontApp(at point: CGPoint) -> FrontApp? { nil }
-  public func link(at point: CGPoint, in app: FrontApp) -> Link? { nil }
+  public func link(at point: CGPoint, in app: FrontApp, while isWanted: () -> Bool) -> Link? {
+    nil
+  }
 
   private struct SilentClipboard: Clipboard {
+    var isReadable: Bool { true }
     var changeCount: Int { 0 }
     var text: String? { nil }
     var isEmpty: Bool { true }
-    func contents() -> ClipboardContents { ClipboardContents() }
+    func contents() -> ClipboardContents? { ClipboardContents() }
     func replace(with contents: ClipboardContents) {}
   }
 }

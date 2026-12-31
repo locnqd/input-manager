@@ -71,6 +71,116 @@ struct SwitchingTests {
   }
 }
 
+/// A trackpad that is not there may come back, as after waking up.
+struct SecondTryTests {
+  private func bench(_ device: LateModule.Device) async -> Bench {
+    let bench = Bench()
+    await bench.host.register(LateModule(device))
+    await bench.host.setEnabled(true)
+    return bench
+  }
+
+  @Test func aModuleThatCannotStartIsTriedEvery5Seconds() async {
+    let device = LateModule.Device()
+    let bench = await bench(device)
+    bench.clock.advance(toMs: 14_999)
+    #expect(device.timesTried.withLock { $0 } == 3)
+    #expect(bench.status?.modules.first?.problem == ModuleProblem("No device"))
+
+    device.isThere.withLock { $0 = true }
+    bench.clock.advance(toMs: 15_000)
+    #expect(bench.status?.modules.first?.problem == nil)
+    // Then nothing goes on in the background.
+    #expect(bench.clock.ringsAtMs == nil)
+  }
+
+  @Test func wakingUpTriesAtOnce() async {
+    let device = LateModule.Device()
+    let bench = await bench(device)
+    device.isThere.withLock { $0 = true }
+    await bench.host.restartModules()
+    #expect(bench.status?.modules.first?.problem == nil)
+  }
+
+  @Test func offMeansThatNobodyTries() async {
+    let device = LateModule.Device()
+    let bench = await bench(device)
+    await bench.host.setModule("late", isOn: false)
+    #expect(bench.clock.ringsAtMs == nil)
+    await bench.host.setModule("late", isOn: true)
+    #expect(bench.clock.ringsAtMs != nil)
+    await bench.host.setEnabled(false)
+    #expect(bench.clock.ringsAtMs == nil)
+  }
+
+  /// That is a fault of the app or of macOS, and does not go away by itself.
+  @Test func aModuleThatWasSwitchedOffIsNotTriedAgain() async {
+    let bench = await Bench.running()
+    for step in 0..<3 {
+      bench.player.touch(
+        TouchReport(
+          atMs: 1000 + Double(step) * 8, device: 1, fingers: 1,
+          points: [Point(x: .nan, y: .nan)]))
+    }
+    bench.host.settle()
+    bench.clock.advance(toMs: 60_000)
+    #expect(!bench.player.isOpen)
+    #expect(bench.player.timesStarted == 1)
+  }
+}
+
+/// What the action queue needs to know, so that nothing comes out late.
+struct LateActionTests {
+  @Test func anActionSaysWhenItWasDue() async {
+    let bench = await Bench.running()
+    bench.tap(fingers: 3, atMs: 1000)
+    bench.tap(fingers: 4, atMs: 2000)
+    bench.clock.advance(toMs: 3000)
+    #expect(bench.dueAtMs == [1064, 2422])
+  }
+
+  @Test func aTimerThatIsLateDoesNotMakeTheActionNewer() async {
+    let bench = await Bench.running()
+    bench.tap(fingers: 4, atMs: 1000)
+    bench.clock.jump(toMs: 6000)
+    bench.clock.advance(toMs: 6000)
+    #expect(bench.dueAtMs == [1422])
+  }
+
+  /// The touch reaches the core before the timer does.
+  @Test func aTouchThatOvertakesTheTimerDoesNotEither() async {
+    let bench = await Bench.running()
+    bench.tap(fingers: 4, atMs: 1000)
+    bench.clock.jump(toMs: 6000)
+    bench.player.touch(bench.report(fingers: 1, atMs: 6000))
+    bench.host.settle()
+    #expect(bench.actions == ["tap 4F x1 -> copy"])
+    #expect(bench.dueAtMs == [1422])
+  }
+
+  @Test(arguments: ["module", "app", "quit"])
+  func switchingOffDropsWhatWaits(what: String) async {
+    let bench = await Bench.running()
+    switch what {
+    case "module": await bench.host.setModule("played", isOn: false)
+    case "app": await bench.host.setEnabled(false)
+    default: bench.host.shutDown()
+    }
+    #expect(bench.timesDropped == 1)
+  }
+
+  /// The clock of the Host stands still while the Mac sleeps.
+  @Test func aTapDoesNotActAfterSleep() async {
+    let bench = await Bench.running()
+    bench.tap(fingers: 4, atMs: 1000)
+    bench.host.forgetEverything()
+    #expect(bench.timesDropped == 1)
+    bench.clock.advance(toMs: 5000)
+    #expect(bench.actions.isEmpty)
+    #expect(bench.player.isOpen)
+  }
+}
+
 struct EventTests {
   @Test func aTapThatWaitsRunsWhenTheTimerRings() async {
     let bench = await Bench.running()
@@ -154,6 +264,20 @@ struct NewCoreTests {
     bench.tap(fingers: 3, atMs: 1050)
     #expect(bench.actions.isEmpty)
     bench.tap(fingers: 3, atMs: 1600)
+    #expect(bench.actions.count == 1)
+  }
+
+  /// The fingers rest there for the 2 seconds that opening takes.
+  @Test func theyAreAlsoLeftOutAfterASlowStart() async {
+    let bench = Bench()
+    let clock = bench.clock
+    bench.clock.advance(toMs: 1000)
+    await bench.host.register(
+      PlayedTouches(player: bench.player, opening: { clock.jump(toMs: 3000) }))
+    await bench.host.setEnabled(true)
+    bench.tap(fingers: 3, atMs: 3010)
+    #expect(bench.actions.isEmpty)
+    bench.tap(fingers: 3, atMs: 3600)
     #expect(bench.actions.count == 1)
   }
 

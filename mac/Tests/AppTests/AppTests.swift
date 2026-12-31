@@ -1,6 +1,7 @@
 import Host
 import Testing
 
+@testable import Actions
 @testable import InputManager
 
 struct MenuContentTests {
@@ -44,6 +45,28 @@ struct MenuContentTests {
     #expect(menu.lines.contains(.text("macOS stopped it.")))
     #expect(menu.lines.contains(.text("Turn Enabled off and on to try again.")))
     #expect(menu.isActive, "the gestures go on")
+  }
+
+  @Test func aSearchThatMayNotReadTheClipboardLeadsToTheWayOut() {
+    let menu = MenuContent(
+      isEnabled: true, hasPermission: true, searchProblem: .clipboardNotAllowed,
+      modules: [trackpad])
+    #expect(menu.lines.contains(.button("Allow Reading the Clipboard…", .allowClipboard)))
+    // Everything else still works.
+    #expect(menu.isActive)
+  }
+
+  @Test func theUserIsToldOnceWhyASearchDidNothing() {
+    var trouble = SearchTrouble()
+    let ends: [SearchProblem?] = [
+      .clipboardNotAllowed, .clipboardNotAllowed, .clipboardNotComplete, nil, .clipboardNotAllowed,
+    ]
+    var told: [Bool] = []
+    for problem in ends {
+      told.append(trouble.searchEnded(problem))
+      #expect(trouble.problem == problem)
+    }
+    #expect(told == [true, false, true, false, false])
   }
 
   @Test func theIconIsPaleWhileDisabled() {

@@ -15,15 +15,22 @@ public final class MultitouchSource: TouchSource {
     let report: @Sendable (RawTouch) -> Void
   }
 
-  private var open: (framework: MultitouchFramework, trackpads: CFArray, started: [MTDevice])?
+  private var open: (framework: MultitouchFramework, started: [MTDevice])?
 
-  public init() {}
+  private let findFramework: () -> MultitouchFramework?
+
+  public convenience init() { self.init { .ofThisMac() } }
+
+  init(findFramework: @escaping () -> MultitouchFramework?) {
+    self.findFramework = findFramework
+  }
 
   public func start(_ report: @escaping @Sendable (RawTouch) -> Void) throws(ModuleProblem) {
-    guard let framework = MultitouchFramework() else {
+    guard let framework = findFramework() else {
       throw ModuleProblem("This macOS does not let the app read touches")
     }
-    let trackpads = framework.listDevices()
+    let list = framework.listDevices()
+    let trackpads = list?.takeUnretainedValue() ?? ([] as CFArray)
     Self.receiver.withLock { $0 = Receiver(report: report) }
     var started: [MTDevice] = []
     for index in 0..<CFArrayGetCount(trackpads) {
@@ -36,13 +43,17 @@ public final class MultitouchSource: TouchSource {
         framework.unregister(trackpad, contactsReported)
       }
     }
-    open = (framework, trackpads, started)
+    open = (framework, started)
     if started.isEmpty {
       stop()
+      list?.release()
       throw ModuleProblem("No trackpad found")
     }
   }
 
+  /// The list of the devices is never released, nor is it in 4.5.3. macOS may
+  /// still be delivering a touch, and does not say when it is done. That keeps
+  /// a few hundred bytes each time the trackpads are opened.
   public func stop() {
     guard let open else { return }
     for trackpad in open.started {
@@ -63,44 +74,4 @@ private let contactsReported: ContactCallback = { device, contacts, count, secon
   let id = UInt64(UInt(bitPattern: device))
   MultitouchSource.pass(
     RawTouch(device: id, contacts: contacts, count: count, seconds: seconds))
-}
-
-private typealias MTDevice = UnsafeMutableRawPointer
-/// The device, its contact records, how many, the time in seconds, and the
-/// number of the report.
-private typealias ContactCallback =
-  @convention(c) (
-    UnsafeMutableRawPointer?, UnsafeRawPointer?, Int32, Double, Int32
-  ) -> Void
-
-/// The functions of the framework that this app uses.
-private struct MultitouchFramework {
-  let createList: @convention(c) () -> Unmanaged<CFArray>?
-  let register: @convention(c) (MTDevice, ContactCallback) -> Void
-  let unregister: @convention(c) (MTDevice, ContactCallback) -> Void
-  let start: @convention(c) (MTDevice, Int32) -> Int32
-  let stop: @convention(c) (MTDevice) -> Void
-
-  /// Nil if the framework or one of the functions is not there.
-  init?() {
-    let path = "/System/Library/PrivateFrameworks/MultitouchSupport.framework/MultitouchSupport"
-    guard let library = dlopen(path, RTLD_LAZY),
-      let createList = dlsym(library, "MTDeviceCreateList"),
-      let register = dlsym(library, "MTRegisterContactFrameCallback"),
-      let unregister = dlsym(library, "MTUnregisterContactFrameCallback"),
-      let start = dlsym(library, "MTDeviceStart"),
-      let stop = dlsym(library, "MTDeviceStop")
-    else { return nil }
-    self.createList = unsafeBitCast(createList, to: (@convention(c) () -> Unmanaged<CFArray>?).self)
-    self.register = unsafeBitCast(
-      register, to: (@convention(c) (MTDevice, ContactCallback) -> Void).self)
-    self.unregister = unsafeBitCast(
-      unregister, to: (@convention(c) (MTDevice, ContactCallback) -> Void).self)
-    self.start = unsafeBitCast(start, to: (@convention(c) (MTDevice, Int32) -> Int32).self)
-    self.stop = unsafeBitCast(stop, to: (@convention(c) (MTDevice) -> Void).self)
-  }
-
-  func listDevices() -> CFArray {
-    createList()?.takeRetainedValue() ?? ([] as CFArray)
-  }
 }

@@ -1,20 +1,28 @@
 import ApplicationServices
 
-/// A part of another app's window, as macOS describes it to assistive tools.
-struct AccessibilityElement {
-  /// An app that hangs must not hold up the actions.
-  private static let patienceSeconds: Float = 0.2
+/// How long the app waits for another app that does not answer, each time it
+/// asks something about its windows.
+public enum AnswerLimit {
+  static let seconds: Float = 0.2
 
+  /// Set for every question of this process: a limit on one element does not
+  /// hold for its parents and children. True if macOS took it.
+  public static let isSet =
+    AXUIElementSetMessagingTimeout(AXUIElementCreateSystemWide(), seconds) == .success
+}
+
+/// A part of another app's window, as macOS describes it to assistive tools.
+struct AccessibilityElement: ScreenElement {
   let element: AXUIElement
 
   static func app(_ processID: pid_t) -> Self {
-    let element = AXUIElementCreateApplication(processID)
-    AXUIElementSetMessagingTimeout(element, patienceSeconds)
-    return Self(element: element)
+    _ = AnswerLimit.isSet
+    return Self(element: AXUIElementCreateApplication(processID))
   }
 
   static func wholeScreen() -> Self {
-    Self(element: AXUIElementCreateSystemWide())
+    _ = AnswerLimit.isSet
+    return Self(element: AXUIElementCreateSystemWide())
   }
 
   func hit(at point: CGPoint) -> Self? {
@@ -25,7 +33,6 @@ struct AccessibilityElement {
   }
 
   var role: String { value(kAXRoleAttribute) as? String ?? "" }
-  var isLink: Bool { role == "AXLink" }
   var parent: Self? { value(kAXParentAttribute).flatMap(Self.init(value:)) }
 
   var children: [Self] {
@@ -53,11 +60,6 @@ struct AccessibilityElement {
       AXValueGetValue(size as! AXValue, .cgSize, &frame.size)
     else { return nil }
     return frame
-  }
-
-  /// This element and everything around it, from the inside out.
-  func outwards(atMost most: Int) -> some Sequence<Self> {
-    sequence(first: self) { $0.parent }.prefix(most)
   }
 
   func turnOn(_ attribute: String) {

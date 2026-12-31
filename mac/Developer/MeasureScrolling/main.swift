@@ -1,4 +1,3 @@
-import Actions
 import CoreGraphics
 import DeveloperKit
 import Foundation
@@ -22,10 +21,9 @@ let mostWorstMs = 90.0
 let clock = SystemClock()
 let scrolling = MadeUpTap.Player()
 let gate = ScrollGate(makeTap: { MadeUpTap(player: scrolling) })
-let actions = ActionQueue(desktop: IdleDesktop())
 let host = Host(
   makeCore: { try GestureCore(settings: GestureCore.defaultSettings) },
-  runAction: { _, _ in }, scrollGate: gate)
+  runAction: { _, _, _ in }, scrollGate: gate)
 await host.register(PlayedTouches(player: PlayedTouches.Player(), needs: .heldBack))
 await host.setEnabled(true)
 host.settle()
@@ -72,20 +70,7 @@ func report(_ name: String, _ times: [Double]) -> Bool {
 
 let calm = report("nothing else to do", await measure())
 
-// More searches than the run is long, each of which waits 180 ms for a copy.
-let search = Gesture.tap(fingers: 3, count: 1)
-let beforeOne = clock.nowMs
-actions.run(.searchGoogle, for: search)
-actions.finish()
-let oneActionMs = clock.nowMs - beforeOne
-
 let hostHangs = Atomic<Bool>(false)
-let actionsWait = Atomic<Bool>(true)
-for _ in 0..<60 { actions.run(.searchGoogle, for: search) }
-Thread.detachNewThread {
-  actions.finish()
-  actionsWait.store(false, ordering: .relaxed)
-}
 Task {
   await host.register(
     StuckModule(forMs: 8000) { hostHangs.store(true, ordering: .relaxed) })
@@ -93,12 +78,22 @@ Task {
 }
 while !hostHangs.load(ordering: .relaxed) { try await Task.sleep(for: .milliseconds(1)) }
 
-let busy = report("an action waits, the Host hangs", await measure())
-let bothStillWait =
-  hostHangs.load(ordering: .relaxed) && actionsWait.load(ordering: .relaxed)
-print("  one action waited \(Int(oneActionMs)) ms; both still waited at the end: \(bothStillWait)")
+let searches = SteadySearches()
+searches.start()
+while searches.count == 0 { try await Task.sleep(for: .milliseconds(1)) }
+let countBefore = searches.count
+let begin = clock.nowMs
+let busy = report("actions wait, the Host hangs", await measure())
+let tookMs = clock.nowMs - begin
+let count = searches.count - countBefore
+let hostStillHung = hostHangs.load(ordering: .relaxed)
+searches.stop()
+print(
+  "  \(count) searches waited one after the other in \(Int(tookMs)) ms; "
+    + "the Host hung to the end: \(hostStillHung)")
 
-let isProven = oneActionMs >= 180 && bothStillWait
+// A search takes about 200 ms. With pauses between them there were far fewer.
+let isProven = Double(count) >= tookMs / 400 && count > 0 && hostStillHung
 let problem = isProven ? "scrolling waited" : "nothing was waiting"
 let passed = calm && busy && isProven
 print("RESULT: \(passed ? "passed" : "failed, \(problem)")")

@@ -33,14 +33,15 @@ struct ContactReader {
   private static func measure(_ contacts: UnsafeRawPointer) -> Int? {
     let number = contacts.loadUnaligned(as: Int32.self)
     let time = contacts.loadUnaligned(fromByteOffset: timeAt, as: UInt64.self)
-    let repeats = lengths.first { length in
-      let next = contacts + length
-      return next.loadUnaligned(as: Int32.self) == number
-        && next.loadUnaligned(fromByteOffset: timeAt, as: UInt64.self) == time
+    guard time == 0 else {
+      return lengths.first { length in
+        let next = contacts + length
+        return next.loadUnaligned(as: Int32.self) == number
+          && next.loadUnaligned(fromByteOffset: timeAt, as: UInt64.self) == time
+      }
     }
-    if time != 0, let repeats { return repeats }
-    // Without a number and time to compare, the usual length has to give a
-    // believable position.
+    // Without a time to compare, the usual length has to give a believable
+    // position.
     let second = position(in: contacts + usualLength)
     let isBelievable =
       (0...1).contains(second.x) && (0...1).contains(second.y) && second.x + second.y > 0.001

@@ -27,16 +27,22 @@ public final class PlayedTouches: Module {
 
   private let player: Player
   private let needs: ScrollNeeds
+  private let opening: @Sendable () -> Void
 
-  public init(player: Player, needs: ScrollNeeds = []) {
+  /// `opening` runs before the module listens, as if the device were slow.
+  public init(
+    player: Player, needs: ScrollNeeds = [], opening: @escaping @Sendable () -> Void = {}
+  ) {
     self.player = player
     self.needs = needs
+    self.opening = opening
   }
 
   public func start(
     sending send: @escaping @Sendable (ModuleEvent) -> Void
   ) throws(ModuleProblem) {
     player.starts.withLock { $0 += 1 }
+    opening()
     player.receiver.withLock { $0 = Player.Receiver(send: send) }
     if !needs.isEmpty { send(.scrolling(needs)) }
   }

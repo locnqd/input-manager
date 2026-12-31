@@ -11,6 +11,8 @@ public actor Host {
   /// Three faults of the core within this time are too many.
   static let mostFaults = 3
   static let faultsCountForMs = 60_000.0
+  /// How often a module that cannot start is tried again.
+  static let triesAgainAfterMs = 5000.0
 
   private struct Slot {
     let module: any Module
@@ -18,6 +20,8 @@ public actor Host {
     var isRunning = false
     var problem: ModuleProblem?
     var scrollNeeds: ScrollNeeds = []
+    /// It could not start, which may be over soon: a trackpad comes back.
+    var isTriedAgain = false
     /// Counts the starts, so that a late event of an earlier run is noticed.
     var run = 0
     var faultsAtMs: [Double] = []
@@ -30,7 +34,8 @@ public actor Host {
 
   private let clock: any HostClock
   private var makeCore: @Sendable () throws -> any Recognizer
-  private let runAction: @Sendable (Action, Gesture) -> Void
+  private let runAction: @Sendable (Action, Gesture, _ dueAtMs: Double) -> Void
+  private let dropActions: @Sendable () -> Void
   private let scrollGate: (any ScrollGating)?
   private let statusChanged: @Sendable (HostStatus) -> Void
   private let log: @Sendable (String) -> Void
@@ -44,6 +49,9 @@ public actor Host {
 
   private var timer: (any HostTimer)?
   private var wakeAtMs: Double?
+  /// Only there while a module cannot start.
+  private var secondTry: (any HostTimer)?
+  private var lastStatus: HostStatus?
 
   var hasCore: Bool { core != nil }
 
@@ -54,10 +62,14 @@ public actor Host {
   private var isGateOpen = false
   private var scrollProblem: ModuleProblem?
 
+  /// `runAction` gets the time at which the action was due, by `clock`. It lies
+  /// in the past if something held up the Host. `dropActions` is called when a
+  /// module went off: what has not begun yet must not run any more.
   public init(
     clock: any HostClock = SystemClock(),
     makeCore: @escaping @Sendable () throws -> any Recognizer,
-    runAction: @escaping @Sendable (Action, Gesture) -> Void,
+    runAction: @escaping @Sendable (Action, Gesture, _ dueAtMs: Double) -> Void,
+    dropActions: @escaping @Sendable () -> Void = {},
     scrollGate: (any ScrollGating)? = nil,
     statusChanged: @escaping @Sendable (HostStatus) -> Void = { _ in },
     log: @escaping @Sendable (String) -> Void = { _ in }
@@ -65,6 +77,7 @@ public actor Host {
     self.clock = clock
     self.makeCore = makeCore
     self.runAction = runAction
+    self.dropActions = dropActions
     self.scrollGate = scrollGate
     self.statusChanged = statusChanged
     self.log = log
@@ -91,6 +104,7 @@ extension Host {
     guard let index = slots.firstIndex(where: { $0.module.id == id }) else { return }
     slots[index].isOn = isOn
     slots[index].problem = nil
+    slots[index].isTriedAgain = false
     slots[index].faultsAtMs = []
     scrollProblem = nil
     update()
@@ -106,6 +120,18 @@ extension Host {
   public func restartModules() {
     for index in slots.indices { stop(index) }
     update()
+  }
+
+  /// Whatever was begun leads to nothing. To be called before the Mac sleeps: the
+  /// clock stands still then, and a tap that waits would act on waking up. Not
+  /// to be called from the queue of the Host.
+  public nonisolated func forgetEverything() {
+    queue.sync { assumeIsolated { $0.forget() } }
+  }
+
+  private func forget() {
+    dropCore()
+    dropActions()
   }
 
   /// Closes everything and returns when it is closed. Not to be called from
@@ -125,7 +151,7 @@ extension Host {
   private func update() {
     for index in slots.indices {
       let slot = slots[index]
-      let shouldRun = isEnabled && slot.isOn && slot.problem == nil
+      let shouldRun = isEnabled && slot.isOn && (slot.problem == nil || slot.isTriedAgain)
       if shouldRun && !slot.isRunning { start(index) }
       if !shouldRun && slot.isRunning { stop(index) }
     }
@@ -134,23 +160,45 @@ extension Host {
       HostStatus.Module(
         id: $0.module.id, title: $0.module.title, isOn: $0.isOn, problem: $0.problem)
     }
-    statusChanged(
-      HostStatus(isEnabled: isEnabled, modules: modules, scrollProblem: scrollProblem))
+    let status = HostStatus(
+      isEnabled: isEnabled, modules: modules, scrollProblem: scrollProblem)
+    if status != lastStatus { statusChanged(status) }
+    lastStatus = status
+    planSecondTry()
+  }
+
+  private func planSecondTry() {
+    guard isEnabled, slots.contains(where: { $0.isOn && $0.isTriedAgain }) else {
+      secondTry = nil
+      return
+    }
+    let timer =
+      secondTry
+      ?? clock.makeTimer(on: queue) { [weak self] in self?.assumeIsolated { $0.update() } }
+    secondTry = timer
+    timer.set(toMs: clock.nowMs + Self.triesAgainAfterMs)
   }
 
   private func start(_ index: Int) {
     slots[index].run += 1
     let run = slots[index].run
-    touches.moduleStarted(index, atMs: clock.nowMs)
+    let couldNotStart = slots[index].problem
     do {
       try slots[index].module.start { [weak self] event in
         self?.receive(event, from: index, run: run)
       }
+      // Opening a device can take long, and only now is anybody listening.
+      touches.moduleStarted(index, atMs: clock.nowMs)
       slots[index].isRunning = true
+      slots[index].problem = nil
+      slots[index].isTriedAgain = false
       log("\(slots[index].module.id): on")
     } catch {
       slots[index].problem = error
-      log("\(slots[index].module.id): cannot start: \(error.message)")
+      slots[index].isTriedAgain = true
+      if error != couldNotStart {
+        log("\(slots[index].module.id): cannot start: \(error.message)")
+      }
     }
   }
 
@@ -160,7 +208,7 @@ extension Host {
     slots[index].isRunning = false
     slots[index].scrollNeeds = []
     // The core may be in the middle of a gesture whose end never comes.
-    dropCore()
+    forget()
     log("\(slots[index].module.id): off")
   }
 
@@ -235,6 +283,9 @@ extension Host {
     switch event {
     case .touch(let report):
       guard touches.lets(report, from: index) else { return }
+      wakeCore(untilMs: report.atMs)
+      // That can switch the module off.
+      guard slots[index].isRunning else { return }
       latestSender = index
       askCore(atMs: report.atMs) {
         try $0.touch(
@@ -250,6 +301,20 @@ extension Host {
   private func timerRang() {
     // A timer that was set anew may still ring for its old time.
     guard let atMs = wakeAtMs, clock.nowMs >= atMs else { return setTimer(toMs: wakeAtMs) }
+    wakeCore(atMs: atMs)
+  }
+
+  /// If the timer is late, an event can overtake it. The core gets its wake-ups
+  /// first, each with its own time. So an action that waited is known to be old.
+  private func wakeCore(untilMs ms: Double) {
+    var last = -Double.infinity
+    while let atMs = wakeAtMs, atMs <= ms, atMs > last {
+      wakeCore(atMs: atMs)
+      last = atMs
+    }
+  }
+
+  private func wakeCore(atMs: Double) {
     wakeAtMs = nil
     askCore(atMs: atMs) { try $0.wake(atMs: atMs) }
   }
@@ -272,7 +337,7 @@ extension Host {
     switch command {
     case .run(let action, let gesture):
       log("\(gesture) -> \(action.name ?? "unknown")")
-      runAction(action, gesture)
+      runAction(action, gesture, atMs)
     case .blockScroll(let block, let atMostMs):
       scrollBlock = block
       scrollGate?.hold(block, untilMs: atMs + atMostMs)
