@@ -11,7 +11,7 @@ A trackpad sends a **report** about every 8 ms while it is touched: how many fin
 | Run action X | A gesture is certain. Do what it is set to do |
 | Block scrolling: nothing, momentum or everything | A swipe must not also scroll the page. "Momentum" is the scrolling that rolls on after the fingers left |
 | Wake me after N ms | Something is due then, even if no finger moves |
-| Touch data is not usable | Several reports in a row could not be true |
+| Touch data is not usable | Too many reports could not be true |
 
 ## The states of a touch
 
@@ -59,7 +59,7 @@ The core never asks what time it is. It is told, with every event. When it needs
 
 ## When the data is wrong
 
-macOS does not document its touch data, so the core checks each report: positions far outside the trackpad, impossible finger counts, two fingers in exactly the same place. One such report spoils its touch: no action rather than a wrong one. Three in a row give the command "touch data is not usable".
+macOS does not document its touch data, so the core checks each report: positions far outside the trackpad, impossible finger counts, two fingers in exactly the same place. One such report spoils its touch: no action rather than a wrong one. Three in a row, or many with good ones in between, give the command "touch data is not usable".
 
 If a trackpad falls silent in the middle of a touch for a second, the core forgets the touch and frees scrolling. Of two trackpads touched at once, the one touched first counts.
 

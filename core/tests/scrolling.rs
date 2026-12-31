@@ -73,3 +73,23 @@ fn fingers_without_a_swipe_are_blocked_only_at_the_beginning() {
     ];
     assert_eq!(blocks(only_three, &up(4)), expected);
 }
+
+#[test]
+fn no_setting_blocks_scrolling_for_ever() {
+    for wrong in [f64::NAN, f64::INFINITY, f64::NEG_INFINITY, 1e300, -1.0] {
+        let mut settings = Settings::default();
+        settings.scroll.opening_ms = wrong;
+        settings.scroll.momentum_ms = wrong;
+        let mut player = Player::new(settings.clone());
+        // Two fingers that scroll and stay down: free after half a second.
+        for i in 0..70 {
+            player.rest(1000.0 + f64::from(i) * STEP, 2);
+        }
+        assert_eq!(player.blocked(), ScrollBlock::Nothing, "{wrong}, scrolling");
+        // A swipe: free 5 seconds later.
+        let mut player = Player::new(settings);
+        player.play(1000.0, &up(4));
+        player.wait_until(1256.0 + 5000.0);
+        assert_eq!(player.blocked(), ScrollBlock::Nothing, "{wrong}, swipe");
+    }
+}

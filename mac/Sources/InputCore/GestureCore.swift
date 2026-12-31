@@ -1,7 +1,8 @@
 import CInputCore
 
 /// The numbers and choices that the core follows. `core/src/settings.rs`
-/// explains each one.
+/// explains each one. A custom shortcut without a key has to be handed in as
+/// `INPUT_CORE_ACTION_NONE`.
 public typealias Settings = InputCoreSettings
 
 /// Where one finger is. 0,0 is the corner on the left, near the user; 1,1 the
@@ -12,6 +13,10 @@ public typealias Point = InputCorePoint
 ///
 /// Use it from one thread at a time, and hand in events in their order. All
 /// times are in milliseconds and come from the same clock.
+///
+/// Before you let go of a core, unblock scrolling: the next one does not know
+/// what this one blocked. It also takes fingers that are already down for a new
+/// touch, so leave out that touch until all fingers are up.
 public final class GestureCore {
   public enum Failure: Error {
     /// The settings hold an action that the core does not know.

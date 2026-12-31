@@ -18,7 +18,7 @@ impl Core {
     pub fn new(settings: Settings) -> Self {
         Self {
             clock: Clock::default(),
-            trackpad: Trackpad::new(settings),
+            trackpad: Trackpad::new(settings.within_limits()),
             alarm_at: None,
         }
     }

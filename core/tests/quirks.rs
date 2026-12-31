@@ -89,31 +89,14 @@ fn quirk_3_three_taps_depend_on_when_each_one_ends() {
             "{ends:?}"
         );
     }
-    // The third tap lifts all fingers within one report, see quirk 6.
+    // The third tap lifts all fingers within one report, see quirk 4.
     let mut touches = three([88.0, 268.0, 448.0]);
     touches[2].1.lifting = vec![(0.0, 0)];
     assert_eq!(result(&other_settings(), &touches), "nothing");
 }
 
 #[test]
-fn quirk_4_a_second_tap_on_the_edge_of_the_window_counts() {
-    // Last finger up after 88 ms, and again exactly 300 ms later.
-    let touches = [(0.0, tap(4)), (300.0, tap(4))];
-    assert_eq!(
-        result(&other_settings(), &touches),
-        "tap 4F x2 -> refresh_page"
-    );
-}
-
-#[test]
-fn quirk_5_a_second_tap_that_lifts_too_late_swallows_the_first() {
-    // Lands 262 ms after the first tap, lifts 350 ms after it.
-    let touches = [(0.0, tap(4)), (350.0, tap(4))];
-    assert_eq!(result(&other_settings(), &touches), "tap 4F x1 -> copy");
-}
-
-#[test]
-fn quirk_6_lifting_all_fingers_within_one_report_loses_the_gesture() {
+fn quirk_4_lifting_all_fingers_within_one_report_loses_the_gesture() {
     for touch in [tap(4), up(4)] {
         let at_once = Touch {
             lifting: vec![(0.0, 0)],
@@ -124,7 +107,7 @@ fn quirk_6_lifting_all_fingers_within_one_report_loses_the_gesture() {
 }
 
 #[test]
-fn quirk_6_such_a_touch_holds_up_the_tap_before_it() {
+fn quirk_4_such_a_touch_holds_up_the_tap_before_it() {
     let lost = Touch {
         lifting: vec![(0.0, 0)],
         ..tap(4)
@@ -138,6 +121,23 @@ fn quirk_6_such_a_touch_holds_up_the_tap_before_it() {
     // ... and comes out when the next touch turns out to be no tap.
     player.play(30_000.0, &hold(3, 400.0));
     assert_eq!(player.summary(), "tap 4F x1 -> copy");
+}
+
+#[test]
+fn quirk_5_a_second_tap_on_the_edge_of_the_window_counts() {
+    // Last finger up after 88 ms, and again exactly 300 ms later.
+    let touches = [(0.0, tap(4)), (300.0, tap(4))];
+    assert_eq!(
+        result(&other_settings(), &touches),
+        "tap 4F x2 -> refresh_page"
+    );
+}
+
+#[test]
+fn quirk_6_a_second_tap_that_lifts_too_late_swallows_the_first() {
+    // Lands 262 ms after the first tap, lifts 350 ms after it.
+    let touches = [(0.0, tap(4)), (350.0, tap(4))];
+    assert_eq!(result(&other_settings(), &touches), "tap 4F x1 -> copy");
 }
 
 #[test]

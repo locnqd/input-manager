@@ -49,7 +49,7 @@ impl Trackpad {
             devices: Devices::default(),
             check: FrameCheck::default(),
             touch: TouchTracker::new(settings.swipes.movement_begins_at),
-            taps: TapSequence::new(settings.taps.safe_window_ms()),
+            taps: TapSequence::new(settings.taps.window_ms),
             tap_at_release: None,
             scroll: ScrollGate::new(&settings),
             blocked: ScrollBlock::Nothing,

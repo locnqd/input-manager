@@ -4,6 +4,20 @@
 /// a little: the clock itself started anew.
 const RESTART_MS: f64 = 1000.0;
 
+/// Trackpads report in steps of 8 ms, so a time often lies exactly on a limit.
+/// What is lost in calculating must not decide then.
+const ROUNDING_MS: f64 = 0.001;
+
+/// Whether so long is within the limit. The limit itself is.
+pub(crate) fn at_most(ms: f64, limit: f64) -> bool {
+    ms <= limit + ROUNDING_MS
+}
+
+/// Whether the limit is reached.
+pub(crate) fn at_least(ms: f64, limit: f64) -> bool {
+    at_most(limit, ms)
+}
+
 /// The latest time seen.
 #[derive(Debug, Default)]
 pub(crate) struct Clock {

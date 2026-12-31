@@ -5,6 +5,10 @@
 //! happened in answers nothing else from then on.
 #![allow(unsafe_code)]
 
+// Without unwinding a panic ends the whole app, and nothing here can catch it.
+#[cfg(not(panic = "unwind"))]
+compile_error!("the C layer needs panic = \"unwind\"");
+
 use std::ffi::c_char;
 use std::panic::{AssertUnwindSafe, catch_unwind};
 use std::ptr;
@@ -88,7 +92,7 @@ pub struct CCommand {
     swipe_is_up: bool,
 }
 
-// The header asserts the same sizes.
+// The header asserts the same sizes, and a test compares the order of the fields.
 const _: () = assert!(size_of::<CSettings>() == 160);
 const _: () = assert!(size_of::<CCommand>() == 24);
 
@@ -463,6 +467,59 @@ mod tests {
         assert_eq!((status, count), (CStatus::InvalidArgument, 0));
         // SAFETY: `core` is valid and not used again.
         unsafe { input_core_free(core) };
+    }
+
+    /// Checks that the header asserts the same place for each field. The Swift
+    /// build then checks that the C compiler agrees.
+    macro_rules! assert_same_places {
+        ($rust:ty, $c:literal, $($field:ident $(= $c_field:literal)?),+) => {$(
+            #[allow(unused_mut, unused_assignments)]
+            let mut name = stringify!($field);
+            $(name = $c_field;)?
+            let place = std::mem::offset_of!($rust, $field);
+            let line = format!("INPUT_CORE_PLACE({}, {name}, {place});", $c);
+            assert!(HEADER.contains(&line), "missing in the header: {line}");
+        )+};
+    }
+
+    #[test]
+    fn header_has_the_same_fields_in_the_same_places() {
+        assert_same_places!(CPoint, "InputCorePoint", x, y);
+        assert_same_places!(CTapGroup, "InputCoreTapGroup", enabled, actions = "once");
+        assert_same_places!(CSwipeGroup, "InputCoreSwipeGroup", enabled, up, down);
+        assert_same_places!(
+            CCommand,
+            "InputCoreCommand",
+            wake_after_ms,
+            kind,
+            action,
+            scroll_block,
+            fingers,
+            tap_count,
+            swipe_is_up
+        );
+        assert_same_places!(
+            CSettings,
+            "InputCoreSettings",
+            tap_longer_than_ms,
+            tap_at_most_ms,
+            tap_window_ms,
+            swipe_at_least_ms,
+            swipe_at_most_ms,
+            swipe_one_report_ms,
+            scroll_opening_ms,
+            scroll_momentum_ms,
+            tap_moves_less_than,
+            swipe_distance,
+            swipe_straightness,
+            swipe_movement_begins_at,
+            three_finger_taps,
+            four_finger_taps,
+            five_finger_taps,
+            three_finger_swipes,
+            four_finger_swipes,
+            block_scroll_during_swipes
+        );
     }
 
     #[test]

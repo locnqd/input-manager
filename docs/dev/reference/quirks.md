@@ -1,6 +1,6 @@
 # Quirks
 
-The gestures behave as in MacGesture 4.5.3, also where that may surprise. This page lists those places, as candidates for a later change. The first three matter most: they happen in normal use, and can run a wrong action. Each has a test under the same number in `core/tests/quirks.rs`.
+The gestures behave as in MacGesture 4.5.3, also where that may surprise. This page lists those places, as candidates for a later change. The first four matter most: they happen in normal use, and can run a wrong action or a right one at the wrong time. Each has a test under the same number in `core/tests/quirks.rs`.
 
 The examples use a window of 300 ms and these actions: four fingers, one tap: copy; two taps: refresh; three taps: nothing. Three fingers, one tap: search. A tap "ends" when its last finger is up. All times are in ms.
 
@@ -32,27 +32,29 @@ Swipes are looked at before taps, and a swipe may be as short as a tap.
 | The taps end at | Between the ends | Result | Why |
 |---|---|---|---|
 | 88, 268, 448 | 180, 180 | Nothing | Three taps in a row, and three have no action (quirk 8) |
-| 88, 418, 658 | 330, 240 | Refresh | The second came too late and swallowed the first (quirk 5). The third makes two |
+| 88, 418, 658 | 330, 240 | Refresh | The second came too late and swallowed the first (quirk 6). The third makes two |
 | 88, 428, 768 | 340, 340 | One copy | Each came too late and swallowed the one before |
 | 88, 428, 868 | 340, 440 | Two copies | The third even landed after the window, so the second had already acted |
-| 88, 268, then all fingers lift within one report | 180 | Nothing for now | The third is lost and holds up the two before it (quirk 6) |
+| 88, 268, then all fingers lift within one report | 180 | Nothing for now | The third is lost and holds up the two before it (quirk 4) |
 
-## 4. The edge of the window is sharp
+## 4. A tap can act minutes later, in another window
+The core judges a touch when some fingers have lifted and others have not. If four fingers are there in one report and none in the next, it never comes to that. Nothing happens, for a tap or a swipe. And if a tap was waiting whether a second one follows, it goes on waiting until the next touch with three or more fingers.
+
+- **The hand:** taps twice with four fingers, and lifts them all at the same moment the second time.
+- **The app:** nothing at first. Copy comes with the next touch of three or more fingers that is no tap or swipe, such as resting fingers. That can be minutes later, and it acts in whatever window is in front then. If it is set to paste, the text lands there.
+- **The threshold:** all fingers lift within one report, about 8 ms.
+
+*Example:* One tap ends at 88. The next touch lands at 150 and is lost this way. The copy of the first tap does not come at 388. It comes when the next touch turns out not to be a tap. If the next touch is a tap or a swipe, it never comes.
+
+## 5. The edge of the window is sharp
 A second tap counts if it ends up to 300 after the first one, the edge included.
 
-*Example:* The first tap ends at 88. A second one that ends at 388 makes it a double tap: refresh. If it ends at 389, see quirk 5.
+*Example:* The first tap ends at 88. A second one that ends at 388 makes it a double tap: refresh. If it ends at 389, see quirk 6.
 
-## 5. A second tap that ends too late swallows the first
+## 6. A second tap that ends too late swallows the first
 A new touch stops the window from finishing. If it then turns out to be a tap that came too late, the first tap is dropped.
 
 *Example:* The first tap ends at 88, so the window closes at 388. The next one lands at 350 and ends at 438. The result is one copy, not two.
-
-## 6. Lifting all fingers within one report loses the gesture
-The core judges a touch when some fingers have lifted and others have not. If four fingers are there in one report and none in the next, it never comes to that. Nothing happens, for a tap or a swipe.
-
-A tap that was waiting is then held up until the next touch with three or more fingers.
-
-*Example:* One tap ends at 88. The next touch lands at 150 and is lost this way. The copy of the first tap does not come at 388. It comes when the next touch turns out not to be a tap, perhaps minutes later. If the next touch is a tap or a swipe, it never comes.
 
 ## 7. Fingers that lift one by one still make a tap
 Only the first lift is judged. How long the others stay does not matter.
@@ -83,7 +85,8 @@ The waiting tap acts when that touch is judged, or when its window closes, which
 |---|---|---|
 | The next touch lands just after the window closed, up to about 10 ms late | Its timer usually fires about 10 ms late, so the first tap is often lost | Decides by the times of the touches: both taps count |
 | A touch lasts exactly 120 ms, which is common, since trackpads report every 8 ms | Rounding decides, so it depends on how long the Mac has been running. More often than not it is a tap | Always a tap |
+| A second tap ends exactly on the edge of the window, or a swipe takes exactly 3 seconds | The time of its own timer and rounding decide | The edge always counts |
 | Two trackpads are touched at once | Mixes the fingers of both, which can look like a gesture nobody made | Follows the one touched first, and ignores the other until it is released |
 | A trackpad falls silent while it is touched | Scrolling can stay blocked | After 1 second the touch is forgotten and scrolling is free |
-| A report cannot be true | Leaves out positions outside the trackpad and uses the rest | Drops the whole touch, and reports three such reports in a row. A position just beyond the edge is still only left out |
-| 4-finger gestures only in browsers | Can be set | Not offered: they work in every app |
+| A report cannot be true | Leaves out positions outside the trackpad and uses the rest | Drops the whole touch, and says so if there are three in a row, or many with good ones in between. A position just beyond the edge is still only left out |
+| 4-finger gestures only in browsers | Fixed when the app is built, not a setting | Not offered: they work in every app |

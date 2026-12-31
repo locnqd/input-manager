@@ -1,11 +1,8 @@
 //! Decides what a touch was: a swipe, a tap or neither.
 
 use super::touch::Touch;
+use crate::clock::{at_least, at_most};
 use crate::{Action, Direction, Settings, SwipeSettings, TapSettings};
-
-/// Trackpads report in steps of 8 ms, so a touch often lasts exactly as long as
-/// a tap may. What is lost in calculating must not decide then.
-const ROUNDING_MS: f64 = 0.001;
 
 #[derive(Debug, PartialEq)]
 pub(crate) enum Verdict {
@@ -42,8 +39,8 @@ pub(crate) fn judge(touch: &Touch, settings: &Settings) -> Verdict {
 }
 
 fn is_tap(touch: &Touch, taps: &TapSettings) -> bool {
-    touch.lasted_ms > taps.longer_than_ms
-        && touch.lasted_ms <= taps.at_most_ms + ROUNDING_MS
+    !at_most(touch.lasted_ms, taps.longer_than_ms)
+        && at_most(touch.lasted_ms, taps.at_most_ms)
         && touch.furthest < taps.moves_less_than
 }
 
@@ -53,7 +50,8 @@ fn swipe_direction(touch: &Touch, swipes: &SwipeSettings) -> Option<Direction> {
     let took_ms = touch
         .moved_for_ms
         .map_or(touch.lasted_ms, |ms| ms.max(swipes.one_report_ms));
-    let is_swipe = (swipes.at_least_ms..=swipes.at_most_ms).contains(&took_ms)
+    let is_swipe = at_least(took_ms, swipes.at_least_ms)
+        && at_most(took_ms, swipes.at_most_ms)
         && way.y.abs() >= swipes.distance
         && way.y.abs() >= way.x.abs() * swipes.straightness;
     is_swipe.then_some(if way.y > 0.0 {

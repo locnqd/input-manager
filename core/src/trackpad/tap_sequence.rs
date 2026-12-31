@@ -1,5 +1,7 @@
 //! Waits whether another tap follows, and counts them.
 
+use crate::clock::{at_least, at_most};
+
 /// Three taps are the most, so nothing is left to wait for.
 const MOST_TAPS: u8 = 3;
 
@@ -37,10 +39,10 @@ impl TapSequence {
     /// A tap is complete. Returns the taps if they are all there now.
     ///
     /// Too late, or with other fingers: the taps so far are dropped, not
-    /// finished. These are quirks 5 and 11 in `docs/dev/reference/quirks.md`.
+    /// finished. These are quirks 6 and 11 in `docs/dev/reference/quirks.md`.
     pub(crate) fn add(&mut self, now: f64, fingers: u8) -> Option<Taps> {
         let count = match self.waiting.take() {
-            Some(w) if w.taps.fingers == fingers && now <= w.due_at => w.taps.count + 1,
+            Some(w) if w.taps.fingers == fingers && at_most(now, w.due_at) => w.taps.count + 1,
             _ => 1,
         };
         let taps = Taps { fingers, count };
@@ -73,7 +75,7 @@ impl TapSequence {
     /// Returns the taps if their window is closed.
     pub(crate) fn finish_if_due(&mut self, now: f64) -> Option<Taps> {
         self.waiting
-            .take_if(|w| !w.paused && now >= w.due_at)
+            .take_if(|w| !w.paused && at_least(now, w.due_at))
             .map(|w| w.taps)
     }
 

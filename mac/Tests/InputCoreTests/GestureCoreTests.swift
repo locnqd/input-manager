@@ -33,9 +33,16 @@ struct GestureCoreTests {
         atMs: 1000 + Double(step) * 8, device: 1, fingers: 3,
         points: points(3, up: Float(step) * 0.02))
     }
-    commands += try core.touch(atMs: 1088, device: 1, fingers: 0, points: [])
     #expect(commands.contains(.blockScroll(.everything)))
-    #expect(commands.last != .touchDataUnusable)
+    let action = Command.runSwipeAction(
+      INPUT_CORE_ACTION_MISSION_CONTROL, fingers: 3, isUp: true)
+    #expect(!commands.contains(action))
+
+    // It acts when the first finger lifts.
+    #expect(
+      try core.touch(atMs: 1088, device: 1, fingers: 2, points: points(2, up: 0.2))
+        .contains(action))
+    #expect(!(try core.touch(atMs: 1096, device: 1, fingers: 0, points: []).contains(action)))
   }
 
   @Test func dataThatCannotBeTrueIsReported() throws {

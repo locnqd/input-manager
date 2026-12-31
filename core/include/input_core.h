@@ -5,7 +5,13 @@
 // - Use one core from one thread at a time, and hand in events in their order.
 // - Strings belong to the core and live forever. Everything else is a copy.
 // - INPUT_CORE_PANICKED: the core met a fault of its own. The app goes on.
-//   Free this core, unblock scrolling, and create a new one.
+//   Free this core and create a new one.
+// - Whenever you free or replace a core, for whatever reason, unblock scrolling
+//   first. The next core begins with nothing blocked, and does not know what
+//   the one before it blocked.
+// - A new core takes fingers that are already down for a new touch. If a touch
+//   may be going on, leave out the reports of that trackpad until it has no
+//   finger on it.
 
 #ifndef INPUT_CORE_H
 #define INPUT_CORE_H
@@ -42,6 +48,10 @@ typedef enum : int32_t {
 } InputCoreAction;
 
 // MARK: Settings. core/src/settings.rs explains each one.
+//
+// Numbers beyond their limits are brought within them. An action that would do
+// nothing, such as a custom shortcut without a key, has to be handed in as
+// INPUT_CORE_ACTION_NONE: the core cannot know, and would wait for it.
 
 typedef struct {
     bool enabled;
@@ -116,6 +126,45 @@ typedef struct {
 
 _Static_assert(sizeof(InputCoreSettings) == 160, "keep in step with c_api.rs");
 _Static_assert(sizeof(InputCoreCommand) == 24, "keep in step with c_api.rs");
+
+// Where each field begins, so that no two can change places unnoticed.
+#define INPUT_CORE_PLACE(type, field, place) \
+    _Static_assert(offsetof(type, field) == place, "keep in step with c_api.rs")
+INPUT_CORE_PLACE(InputCorePoint, x, 0);
+INPUT_CORE_PLACE(InputCorePoint, y, 4);
+INPUT_CORE_PLACE(InputCoreTapGroup, enabled, 0);
+INPUT_CORE_PLACE(InputCoreTapGroup, once, 4);
+INPUT_CORE_PLACE(InputCoreTapGroup, twice, 8);
+INPUT_CORE_PLACE(InputCoreTapGroup, three_times, 12);
+INPUT_CORE_PLACE(InputCoreSwipeGroup, enabled, 0);
+INPUT_CORE_PLACE(InputCoreSwipeGroup, up, 4);
+INPUT_CORE_PLACE(InputCoreSwipeGroup, down, 8);
+INPUT_CORE_PLACE(InputCoreSettings, tap_longer_than_ms, 0);
+INPUT_CORE_PLACE(InputCoreSettings, tap_at_most_ms, 8);
+INPUT_CORE_PLACE(InputCoreSettings, tap_window_ms, 16);
+INPUT_CORE_PLACE(InputCoreSettings, swipe_at_least_ms, 24);
+INPUT_CORE_PLACE(InputCoreSettings, swipe_at_most_ms, 32);
+INPUT_CORE_PLACE(InputCoreSettings, swipe_one_report_ms, 40);
+INPUT_CORE_PLACE(InputCoreSettings, scroll_opening_ms, 48);
+INPUT_CORE_PLACE(InputCoreSettings, scroll_momentum_ms, 56);
+INPUT_CORE_PLACE(InputCoreSettings, tap_moves_less_than, 64);
+INPUT_CORE_PLACE(InputCoreSettings, swipe_distance, 68);
+INPUT_CORE_PLACE(InputCoreSettings, swipe_straightness, 72);
+INPUT_CORE_PLACE(InputCoreSettings, swipe_movement_begins_at, 76);
+INPUT_CORE_PLACE(InputCoreSettings, three_finger_taps, 80);
+INPUT_CORE_PLACE(InputCoreSettings, four_finger_taps, 96);
+INPUT_CORE_PLACE(InputCoreSettings, five_finger_taps, 112);
+INPUT_CORE_PLACE(InputCoreSettings, three_finger_swipes, 128);
+INPUT_CORE_PLACE(InputCoreSettings, four_finger_swipes, 140);
+INPUT_CORE_PLACE(InputCoreSettings, block_scroll_during_swipes, 152);
+INPUT_CORE_PLACE(InputCoreCommand, wake_after_ms, 0);
+INPUT_CORE_PLACE(InputCoreCommand, kind, 8);
+INPUT_CORE_PLACE(InputCoreCommand, action, 12);
+INPUT_CORE_PLACE(InputCoreCommand, scroll_block, 16);
+INPUT_CORE_PLACE(InputCoreCommand, fingers, 20);
+INPUT_CORE_PLACE(InputCoreCommand, tap_count, 21);
+INPUT_CORE_PLACE(InputCoreCommand, swipe_is_up, 22);
+#undef INPUT_CORE_PLACE
 
 // MARK: Functions
 

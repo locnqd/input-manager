@@ -115,9 +115,25 @@ fn the_window_decides_whether_two_taps_belong_together() {
 }
 
 #[test]
+fn the_edge_of_the_window_counts_however_long_the_mac_has_been_running() {
+    for i in 0..5000 {
+        let landed = 1000.0 + f64::from(i) * 97.003;
+        let mut player = Player::new(other_settings());
+        // Two taps whose last fingers lift exactly 0.3 s apart.
+        for begin in [0.0, 0.3] {
+            for (after, fingers) in [(0.0, 4), (0.064, 3), (0.072, 0)] {
+                player.rest((landed + begin + after) * 1000.0, fingers);
+            }
+        }
+        player.wait_until(landed * 1000.0 + 5000.0);
+        assert_eq!(player.summary(), "tap 4F x2 -> refresh_page", "{landed}");
+    }
+}
+
+#[test]
 fn a_window_that_makes_no_sense_is_brought_within_its_limits() {
     // 0.15 s and 1 s are the limits, 0.35 s the default.
-    for (window, still_inside) in [(0.0, 150.0), (1e9, 1000.0), (f64::NAN, 350.0)] {
+    for (window, still_inside) in [(0.0, 150.0), (f64::INFINITY, 1000.0), (f64::NAN, 350.0)] {
         let mut settings = other_settings();
         settings.taps.window_ms = window;
         let mut player = Player::new(settings);

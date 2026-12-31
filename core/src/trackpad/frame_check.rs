@@ -7,13 +7,18 @@ use crate::{Frame, Point};
 const MOST_FINGERS: usize = 11;
 /// Positions run from 0 to 1. A little beyond the edge is still believable.
 const BELIEVABLE: std::ops::RangeInclusive<f32> = -0.1..=1.1;
-/// One bad report can be an accident. So many in a row cannot.
-const TOO_MANY_IN_A_ROW: u32 = 3;
+/// Each strange report weighs as much as so many good ones. Data of which more
+/// than every ninth report is strange is therefore noticed sooner or later.
+const WEIGHT: u32 = 8;
+/// One strange report can be an accident. Three in a row cannot, and neither
+/// can many with good ones in between.
+const TOO_MUCH: u32 = 3 * WEIGHT;
 
-/// Counts strange reports.
+/// Weighs strange reports against good ones.
 #[derive(Debug, Default)]
 pub(crate) struct FrameCheck {
-    strange_in_a_row: u32,
+    weight: u32,
+    reported: bool,
 }
 
 impl FrameCheck {
@@ -28,15 +33,17 @@ impl FrameCheck {
         if !believable {
             return None;
         }
-        self.strange_in_a_row = 0;
+        self.weight = self.weight.saturating_sub(1);
+        self.reported &= self.weight > 0;
         Some(fingers as u8)
     }
 
     /// Counts one more strange report. True when it is the one that makes the
-    /// data unusable: not before, and not again for the reports after it.
+    /// data unusable. It says so again only after the data was good for a while.
     pub(crate) fn count_strange(&mut self) -> bool {
-        self.strange_in_a_row = self.strange_in_a_row.saturating_add(1);
-        self.strange_in_a_row == TOO_MANY_IN_A_ROW
+        self.weight = (self.weight + WEIGHT).min(TOO_MUCH);
+        let is_too_much = self.weight == TOO_MUCH;
+        is_too_much && !std::mem::replace(&mut self.reported, is_too_much)
     }
 }
 

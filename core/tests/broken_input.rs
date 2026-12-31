@@ -105,6 +105,32 @@ fn one_strange_frame_spoils_its_touch_and_the_tap_before_it() {
     }
 }
 
+/// Plays 1000 reports of which every `nth` cannot be true.
+fn play_every_nth_strange(nth: i32) -> Player {
+    let mut player = Player::new(Settings::default());
+    for i in 0..1000 {
+        let fingers = if i % nth == 0 { -1 } else { 1 };
+        player.rest(1000.0 + f64::from(i) * STEP, fingers);
+    }
+    player
+}
+
+#[test]
+fn strange_frames_between_good_ones_are_reported_once() {
+    for nth in 2..=8 {
+        let player = play_every_nth_strange(nth);
+        assert_eq!(count_unusable(&player), 1, "every {nth}th");
+    }
+}
+
+#[test]
+fn a_strange_frame_now_and_then_is_not_reported() {
+    for nth in [10, 50, 1000] {
+        let player = play_every_nth_strange(nth);
+        assert_eq!(count_unusable(&player), 0, "every {nth}th");
+    }
+}
+
 #[test]
 fn endless_frames_do_nothing_and_ask_for_few_wake_ups() {
     let mut core = Core::new(Settings::default());

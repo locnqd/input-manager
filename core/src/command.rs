@@ -24,7 +24,8 @@ pub enum Command {
         action: Action,
     },
     /// Block this kind of scrolling, until the next command of this kind.
-    /// Before the first one, nothing is blocked.
+    /// A new core begins with nothing blocked and does not know what the one
+    /// before it blocked: whoever replaces or frees a core frees scrolling first.
     BlockScroll(ScrollBlock),
     /// Send [`Event::Wake`](crate::Event::Wake) after so many milliseconds.
     /// It replaces an earlier wish: one timer is enough.
@@ -32,7 +33,8 @@ pub enum Command {
         /// Counted from the time of the event that this answers.
         ms: f64,
     },
-    /// Several touch reports in a row made no sense, so the data cannot be
-    /// trusted. Comes once for each such run of reports.
+    /// Too many touch reports made no sense, so the data cannot be trusted:
+    /// three in a row, or many with good ones in between. Comes once, and again
+    /// only if the data was good for a while.
     TouchDataUnusable,
 }
