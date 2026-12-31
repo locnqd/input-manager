@@ -82,6 +82,25 @@ stand_in sh -c 'kill -KILL $PPID' > /dev/null 2>&1 || true
 stand_in true > /dev/null || fail "after a run that was killed no other one works"
 expect new "a whole run after one that was killed"
 
+# Killed while it cleans up, when the tool is gone and the rest is not. What is
+# left must not be taken for an app that waits for its place.
+install_old
+broken_ditto "$installed" "exit 1"
+cat > bin/rm <<'END'
+#!/bin/sh
+case "$*" in
+  *.stand-in) if [ -d "$2/tool" ]; then /bin/rm -rf "$2/tool" && kill -KILL $PPID && exit; fi ;;
+esac
+exec /bin/rm "$@"
+END
+chmod +x bin/rm
+! with_broken_ditto true > /dev/null 2>&1 || fail "a bad copy went unnoticed"
+rm bin/rm
+[ -d "$installed.stand-in" ] || fail "nothing was left over"
+broken_ditto Tool.app "exit 1"
+! with_broken_ditto true 2> /dev/null || fail "a bad copy went unnoticed"
+expect old "killed while it cleaned up"
+
 # Within the same second, too, each run keeps its own copy.
 install_old
 for run in 1 2 3; do stand_in true > /dev/null || fail "run $run right after another one"; done

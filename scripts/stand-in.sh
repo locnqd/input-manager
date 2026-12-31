@@ -37,6 +37,8 @@ give_back() {
   elif there "$beside/before" && ! there "$installed"; then
     mv "$beside/before" "$installed"
   fi
+  # The app goes first: alone, it would count as the one to install.
+  rm -rf "$beside/app"
   rm -rf "$beside"
   if [ -n "$kept" ] && [ ! -d "$kept/$name" ]; then rm -rf "$kept"; fi
 }
