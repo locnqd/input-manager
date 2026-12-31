@@ -2,7 +2,7 @@
 
 A macOS menu bar app for trackpad gestures and mouse scrolling, built from modules that run only when they are switched on.
 
-**Work in progress: there is no download yet.** You can build the app yourself. It turns trackpad gestures into actions, with fixed settings. A settings window and mouse scrolling come later. It needs macOS 27 or later.
+**Work in progress: there is no download yet.** You can build the app yourself. It turns trackpad gestures into actions, keeps swipes from scrolling the page, and can reverse the mouse wheel. The settings are fixed: a window for them comes later. It needs macOS 27 or later.
 
 ## How it is built
 
@@ -18,7 +18,7 @@ trackpad, mouse  ->  Host  ->  Rust core  ->  Host  ->  keys, clicks, scrolling
 |---|---|
 | [`core/`](core) | The core, in Rust |
 | [`mac/`](mac) | The macOS side, in Swift |
-| [`docs/`](docs/README.md) | [How touches become actions](docs/dev/explanation/how-touches-become-actions.md), [how the app fits together](docs/dev/explanation/how-the-app-fits-together.md), and why things are as they are |
+| [`docs/`](docs/README.md) | [How touches become actions](docs/dev/explanation/how-touches-become-actions.md), [how the app fits together](docs/dev/explanation/how-the-app-fits-together.md), [how scrolling is held back](docs/dev/explanation/how-scrolling-is-held-back.md), and why things are as they are |
 
 ## Build it
 

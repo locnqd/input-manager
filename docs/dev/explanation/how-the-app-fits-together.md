@@ -4,14 +4,17 @@ This page follows one gesture from the trackpad to the key, and says what happen
 
 ```text
 Trackpad module  ->  Host  ->  Rust core  ->  Host  ->  action queue  ->  macOS
+   Mouse module  ->                                 ->  scroll gate   ->
 ```
 
 | Part | Does | Never does |
 |---|---|---|
 | Trackpad module | Reads the fingers, and puts their times on the clock of the Mac | Decides anything |
+| Mouse module | Says whether the mouse wheel has to be turned around | Sees a scroll event |
 | Host | Keeps the order, owns the core, the clock and the timers, switches modules on and off | Knows a device or a key |
 | Core | Decides what the fingers meant | Asks for the time |
 | Action queue | Presses keys, clicks, opens links, one action after the other | Holds up the Host, or runs an action late |
+| Scroll gate | Holds back scrolling during swipes, turns the wheel around | Waits for any other part |
 
 ## One tap, step by step
 
@@ -21,7 +24,7 @@ Four fingers tap once. One tap is set to copy and two taps to something else, so
 |---|---|
 | 0 | Four fingers land. macOS calls the Trackpad module, and calls it again about every 8 ms |
 | 0 | The module finds the four positions and sends them to the Host. The Host puts them in its queue and asks the core |
-| 0 | The core answers "block all scrolling" and "wake me". The Host keeps the first and sets its timer for the second |
+| 0 | The core answers "block all scrolling" and "wake me". The Host passes the first on to the scroll gate and sets its timer for the second |
 | 64 | The first finger lifts. It is a tap, but nothing runs yet |
 | 80 | The last finger lifts. The core answers "wake me after 350 ms" |
 | 430 | The timer rings. The Host asks the core, which answers "run copy" |
@@ -31,7 +34,7 @@ Four fingers tap once. One tap is set to copy and two taps to something else, so
 
 If only one tap is set, there is nothing to wait for: ⌘C is pressed at 64.
 
-The Host only keeps what the core says about scrolling. Nothing holds back scrolling yet.
+What happens to scrolling meanwhile is on [its own page](how-scrolling-is-held-back.md).
 
 ## Late is worse than never
 
@@ -66,6 +69,7 @@ There is no way to ask every app what is selected, except to copy it. So the cli
 | What | Then |
 |---|---|
 | The core meets a fault | Scrolling is free at once, and a new core takes over. After three faults within a minute, the module is switched off, and the menu says so |
+| macOS switches the scroll gate off because it was slow | It is switched on again. The third time within a minute it is closed, scrolling is left as it is, and the menu says so |
 | The touch data makes no sense | The module is switched off, and the menu says "Touch data is not usable" |
 | A module cannot start, such as without a trackpad | The menu says why, and the Host tries again every 5 seconds and when the Mac wakes up |
 | The permission is missing | No module runs, and the menu says where to grant it |
@@ -76,4 +80,9 @@ There is no way to ask every app what is selected, except to copy it. So the cli
 
 ## Off means off
 
-A module that is off holds no device and no timer, and there is no core either. While nobody touches the trackpad, nothing runs: macOS calls the app when a finger arrives. There are two exceptions, and the app looks every 5 seconds until they are over: a missing permission, because macOS does not tell when it is granted, and a module that is on but cannot start.
+A module that is off holds no device and no timer, and there is no core either. While nobody touches the trackpad, nothing runs: macOS calls the app when a finger arrives. The scroll gate is only there while a module that is on needs it.
+
+In three cases the app looks again every 5 seconds, because macOS does not tell:
+- while the permission is missing;
+- while a module is on but cannot start;
+- while the Mouse module is on, whether "Natural scrolling" was changed.

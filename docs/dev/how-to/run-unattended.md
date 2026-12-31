@@ -1,6 +1,6 @@
 # Run unattended
 
-Try the whole app with real keys, without touching the trackpad. Made-up touches go through the Trackpad module, the Host, the core and the action queue, and the keys arrive in one empty TextEdit window.
+Try the whole app with real keys and real scrolling, without touching the trackpad. Made-up touches go through the Trackpad module, the Host, the core and the action queue, and the keys arrive in one empty TextEdit window.
 
 **It presses real keys. Run it yourself, and leave the Mac alone for the minute it takes.**
 
@@ -25,9 +25,27 @@ Try the whole app with real keys, without touching the trackpad. Made-up touches
 
 You see `RESULT: passed` twice: once for the guard, once for the keys. In between, each step says when its keys went out, counted from the moment the last finger was up. If a step fails, the run stops there and says why.
 
+## Scrolling
+
+Steps 1 to 3 are the same. Then:
+
+```shell
+SIGNING_IDENTITY="NAME OR HASH" scripts/try-live.sh scrolling
+```
+
+This opens the real scroll gate, moves the pointer to the test window and sends made-up scroll events there. You see `RESULT: passed` twice again, for the guard and for the scrolling. The lines in between say:
+
+- how late events arrive without the app, with it, and while searches wait and the Host hangs. More than 90 ms is a fault;
+- what happens to three kinds of events before, during and after a swipe: from fingers, rolling on, and from a wheel. Each one `arrives`, is `held`, or is `turned`;
+- that scrolling is free a second after the Host hung in the middle of a swipe;
+- that scrolling is free right after a second program that held it back was killed.
+
+This is the only part that uses the real gate, so it changes the scrolling of the whole Mac while it runs. For up to 5 seconds at a time nothing scrolls.
+
 ## What keeps it safe
+- Right before each scroll event, it checks the same as for a key, and that the pointer is on the test window.
 - Right before each key, it checks that the screen is not locked, that no password field is open, that TextEdit is in front, and that its window is the test window. If one of these is wrong, it presses nothing and stops.
-- This guard is tried first, with TextEdit closed: no key may get through.
+- This guard is tried first, with TextEdit closed: nothing may get through.
 - It never clicks, opens a link or shows Mission Control, and it does not open the real trackpad.
 - It ends by itself after two minutes at the latest. **Ctrl-C does not end it:** that only stops the script, and the tool may press keys for up to 110 seconds more. To end it at once, click another window. It then presses nothing more.
 - The clipboard is only used if everything on it can be given back. It says so if not, and leaves out copy and paste.

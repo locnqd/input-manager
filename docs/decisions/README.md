@@ -14,4 +14,5 @@ A decision that no longer holds stays. Add a line at its top that links to the n
 - [Rust core, Swift shell](2027-01-01-rust-core-swift-shell.md)
 - [C layer written by hand](2027-01-01-c-layer-by-hand.md)
 - [One Host between the modules](2027-01-01-one-host-between-modules.md)
+- [One gate for all scrolling](2027-01-01-one-scroll-gate.md)
 - [One settings file](2027-01-01-one-settings-file.md)
