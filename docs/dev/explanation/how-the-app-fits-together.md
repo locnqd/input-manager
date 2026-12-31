@@ -72,21 +72,32 @@ There is no way to ask every app what is selected, except to copy it. So the cli
 
 **What can still get lost:** If the app in front answers after more than 180 ms, its copy stays on the clipboard. If Input Manager is killed between steps 2 and 3, so does the selected text. A normal quit waits for step 3.
 
-**When a search does nothing:** That is so if the clipboard cannot be read or kept, or if the search took more than a second. The first time, a note below the menu bar icon says why, and from then on the menu does. If macOS does not allow reading the clipboard, a button in the menu makes macOS ask. If something on the clipboard cannot be kept, copying something else helps. If you went to another app or switched the app off, it ends without a word.
+**When a search does nothing:** That is so if the clipboard cannot be read or kept, or if the search took more than a second. The first time, a note below the menu bar icon says why, and from then on the panel does. If macOS does not allow reading the clipboard, a button in the panel makes macOS ask. If something on the clipboard cannot be kept, copying something else helps. If you went to another app or switched the app off, it ends without a word.
 
 ## When something goes wrong
 
 | What | Then |
 |---|---|
-| The core meets a fault | Scrolling is free at once, and a new core takes over. After three faults within a minute, the module is switched off, and the menu says so |
-| macOS switches the scroll gate off because it was slow | It is switched on again. The third time within a minute, or the sixth within a day, it is closed, scrolling is left as it is, and the menu says so |
-| The touch data makes no sense | The module is switched off, and the menu says "Touch data is not usable" |
-| A module cannot start, such as without a trackpad | The menu says why, and the Host tries again every 5 seconds and when the Mac wakes up. In the menu you can try at once, or switch the module off |
-| The permission is missing, or is taken away | No module runs, the scroll gate is closed, and the menu says where to grant it. Once it is granted, all of it comes back by itself |
+| The core meets a fault | Scrolling is free at once, and a new core takes over. After three faults within a minute, the module is switched off, and the panel says so |
+| macOS switches the scroll gate off because it was slow | It is switched on again. The third time within a minute, or the sixth within a day, it is closed, scrolling is left as it is, and the panel says so |
+| The touch data makes no sense | The module is switched off, and the panel says "Touch data is not usable" |
+| A module cannot start, such as without a trackpad | The panel says why, and the Host tries again every 5 seconds and when the Mac wakes up. There you can try at once, or switch the module off |
+| The permission is missing, or is taken away | No module runs, the scroll gate is closed, and the panel says where to grant it. Once it is granted, all of it comes back by itself |
 | The Mac goes to sleep | Whatever waited is dropped |
 | The Mac slept | All modules start again, because there may be other trackpads |
 
 **A new core never sees the rest of a touch.** Two fingers that are left of three would look like a tap of their own. So whenever there is a new core, the Host leaves out every trackpad with a finger on it until all have lifted. Fingers that are down in the first half second after a module started count as such a rest too.
+
+## When you change a setting
+
+The panel and the window change one value in `AppModel`, which holds all settings. From there it goes two ways:
+
+1. **To the file,** at once. New contents go into a second file, which takes the place of the first only when all of it is on the disk. So there is never half a file.
+2. **To the Host,** which takes it in its turn, after the touches that came before. It frees scrolling, lets go of the core and drops the actions that wait. The action queue learns the shortcuts and how links open, and a new core gets the new settings. The new setting counts from the next touch.
+
+*Example:* You swipe with four fingers, and another setting arrives in the middle. Scrolling is free from that moment, no action runs, and the fingers still on the trackpad are left out until all have lifted.
+
+Each module brings its own page and its own section of the file. The app puts the pages into the window in the order of one list, `AllModules.swift`, and knows nothing about what is on them.
 
 ## Off means off
 

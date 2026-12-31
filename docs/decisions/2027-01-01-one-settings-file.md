@@ -13,4 +13,4 @@
 **What follows:**
 - A file that cannot be read is kept under another name, and the app runs with the defaults. It never overwrites what it does not understand.
 - The core never sees the file. It gets its numbers and actions from the app, and stays the same for as long as it lives: other settings mean a new core.
-- Reading and writing the file is not written yet. This page binds it.
+- What stands in the file, and what happens to a damaged one: [the settings file](../user/reference/settings-file.md).

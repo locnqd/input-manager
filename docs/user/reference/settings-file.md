@@ -1,0 +1,102 @@
+# The settings file
+
+Everything you choose is in one file. This page lists what stands in it, for whoever wants to copy it to another Mac, keep a second version, or change it by hand.
+
+```text
+~/Library/Application Support/input-manager/settings.json
+```
+
+"Show in Finder" on the page "App" leads there. Only you can read the file.
+
+**Quit Input Manager before you change the file, and open it again afterwards.** The app reads it only when it starts, and writes over it with your next change in the window.
+
+## What the app does with it
+
+| What it finds | What it does |
+|---|---|
+| No file | It writes one, with the [settings from MacGesture](settings-from-macgesture.md) if there are any, else with the defaults |
+| A name is missing | The default counts |
+| A number is too small or too large | The nearest one allowed counts |
+| An unknown action | That gesture does nothing. The name stays until you choose another action |
+| A name it does not know | It stays in the file |
+| The file is damaged | It is kept beside the new one under a dated name, such as `settings 2027-01-31 18.05.09.json`. The defaults count, and the panel says so |
+| A newer app wrote it, or it cannot be read | It is left alone. The defaults count, and what you change lasts until you quit, unless you click "Start a New File": then the old one gets a dated name |
+| It cannot be saved, such as on a full disk | The old file stays whole. The panel says so, and what you change lasts until you quit |
+
+## An example
+
+This file sets three things and leaves the rest to the defaults:
+
+```json
+{
+  "version": 1,
+  "trackpad": {
+    "taps": { "window_ms": 300 },
+    "five_finger_taps": {
+      "on": true,
+      "once": {
+        "action": "custom_shortcut",
+        "shortcut": { "key_code": 40, "modifiers": ["command", "shift"] }
+      }
+    }
+  }
+}
+```
+
+## The names
+
+`version` is 1. All other names are in one of four sections.
+
+### `app` and `actions`
+| Name | Default | What it means |
+|---|---|---|
+| `app.enabled` | `true` | The switch at the top of the panel |
+| `app.opens_at_login` | `true` | Counts only while the app is in the folder Applications |
+| `actions.opens_links_in_background` | `false` | The window in front stays there when a gesture opens a link |
+
+### `mouse`
+| Name | Default | What it means |
+|---|---|---|
+| `mouse.on` | `false` | Reverse the mouse wheel |
+
+### `trackpad`: gestures
+`trackpad.on` switches all of them, and is `true` at first.
+
+| Name | At first | Holds |
+|---|---|---|
+| `three_finger_taps` | on: `search_google`, `none`, `none` | `on`, and `once`, `twice`, `three_times` |
+| `four_finger_taps` | on: `new_tab`, `close_tab`, `reopen_tab` | the same |
+| `five_finger_taps` | off: `none`, `none`, `none` | the same |
+| `three_finger_swipes` | on: `mission_control`, `app_expose` | `on`, and `up`, `down` |
+| `four_finger_swipes` | on: `new_tab`, `close_tab` | the same |
+
+Each gesture, such as `once` or `up`, holds an `action` and may hold a `shortcut`:
+
+| Group | Actions |
+|---|---|
+| Browser | `search_google`, `new_tab`, `close_tab`, `reopen_tab`, `refresh_page` |
+| Editing | `copy`, `paste`, `undo` |
+| Mouse | `middle_click`, `right_click` |
+| macOS | `mission_control`, `app_expose`, `launchpad`, `spotlight` |
+| Other | `custom_shortcut` presses the `shortcut` beside it, `none` does nothing |
+
+A `shortcut` has a `key_code`, the number that macOS gives to a key, and `modifiers`: any of `command`, `shift`, `option`, `control`. It is easier to record it in the window. It stays when you choose another action, so that you can go back to it.
+
+### `trackpad`: limits
+Times are in milliseconds. Distances are parts of the trackpad: 0.03 is 3 % of its width or height. The window shows four of these, those with a star.
+
+| Name | Default | Allowed | What it means |
+|---|---|---|---|
+| `taps.longer_than_ms` | 20 | 0 to 500 | A shorter touch is no tap |
+| `taps.at_most_ms` * | 120 | 50 to 1000 | A longer touch is no tap |
+| `taps.window_ms` * | 350 | 150 to 1000 | The time for the next tap |
+| `taps.moves_less_than` * | 0.03 | 0.005 to 0.5 | Fingers that slide further make no tap |
+| `swipes.at_least_ms` | 10 | 0 to 1000 | A shorter swipe does not count |
+| `swipes.at_most_ms` | 3000 | 100 to 10000 | A longer swipe does not count |
+| `swipes.one_report_ms` | 12 | 0 to 100 | The time counted for a swipe that the trackpad reported only once |
+| `swipes.distance` | 0.08 | 0.02 to 1 | How far a swipe has to go |
+| `swipes.straightness` | 1.5 | 0 to 10 | How many times further up or down than sideways |
+| `swipes.movement_begins_at` | 0.015 | 0 to 0.5 | Fingers that moved this far no longer rest |
+| `scrolling.held_back_by_swipes` * | `true` | | The page stays still during swipes |
+| `scrolling.opening_ms` | 30 | 0 to 500 | How long scrolling is held back when 3 or 4 fingers land, before it is clear what they do |
+| `scrolling.momentum_ms` | 2000 | 0 to 5000 | How long the page is kept from rolling on after a swipe |
