@@ -29,6 +29,11 @@ extension SearchProblem {
       and then put your clipboard back. Something on your clipboard cannot be put back, so it \
       was left alone. Copy something else, then search again.
       """
+    case .tookTooLong:
+      """
+      Your search did nothing. Something held it up for more than a second, such as an app that \
+      did not answer, and by then you might have been doing something else. Search again.
+      """
     }
   }
 }

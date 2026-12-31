@@ -4,13 +4,17 @@ import AppKit
 public struct MacDesktop: Desktop {
   public let clipboard: any Clipboard = MacClipboard()
 
-  public init() {}
+  public init() {
+    // It has to begin to look before the first action.
+    _ = FrontAppWatch.shared
+  }
 
   public var pointer: CGPoint { CGEvent(source: nil)?.location ?? .zero }
 
-  public var nowMs: Double {
-    Double(DispatchTime.now().uptimeNanoseconds) / 1_000_000
-  }
+  public var nowMs: Double { Self.uptimeMs }
+  static var uptimeMs: Double { Double(DispatchTime.now().uptimeNanoseconds) / 1_000_000 }
+
+  public var frontAppSinceMs: Double { FrontAppWatch.shared.sinceMs }
 
   public func sleep(ms: Double) {
     Thread.sleep(forTimeInterval: ms / 1000)

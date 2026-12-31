@@ -8,6 +8,9 @@ public protocol Desktop: Sendable {
   var pointer: CGPoint { get }
   var nowMs: Double { get }
   func sleep(ms: Double)
+  /// When the app in front came to the front, by `nowMs`. Minus infinity if no
+  /// other app was there since somebody first asked.
+  var frontAppSinceMs: Double { get }
 
   /// The only way to press a key or a mouse button.
   func post(_ input: Input)

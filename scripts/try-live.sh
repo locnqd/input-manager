@@ -17,7 +17,6 @@ esac
 : "${SIGNING_IDENTITY:?set it to the identity that the permission was granted to}"
 installed="$HOME/Applications/Input Manager.app"
 touches="$PWD/mac/Developer/UnattendedRun/touches.jsonl"
-log=$(mktemp -d)
 
 stop() { echo "NOT RUN: $1" >&2; exit 1; }
 nothing_runs() {
@@ -34,37 +33,15 @@ nothing_runs
 
 # The permission belongs to the app in this place. The tool takes the place for
 # the run, and the real app always gets it back.
-if [ -e "$installed" ]; then
-  mkdir -p dist/before
-  kept="dist/before/$(date +%Y-%m-%d_%H%M%S)"
-  mkdir "$kept"
-  ditto "$installed" "$kept/Input Manager.app"
-  echo "The app that was there is kept in $kept"
-fi
-mkdir -p "$HOME/Applications"
-clean_up() {
-  scripts/stand-in.sh out "$installed"
-  rm -rf dist/unattended-run
-}
-trap clean_up EXIT
+trap 'rm -rf dist/unattended-run' EXIT
 trap 'exit 130' INT TERM HUP
-scripts/stand-in.sh in "$installed" "dist/Input Manager.app" \
-  "dist/unattended-run/Input Manager.app"
-
-# Through `open`, so that macOS asks for the permission of the app and not for
-# that of the terminal.
-run() {
-  open -n -W --stdout "$log/$1" --stderr "$log/$1" "$installed" --args "$@"
-  echo "== $1"
-  cat "$log/$1"
-  grep -q '^RESULT: passed$' "$log/$1"
+stand_in() {
+  scripts/stand-in.sh "$installed" "dist/Input Manager.app" \
+    "dist/unattended-run/Input Manager.app" dist/before \
+    scripts/guarded-run.sh "$installed" "$@"
 }
-
-guard_failed="the guard did not hold. No other part was tried."
 if [ "$what" = keys ]; then
-  run guard "$touches" || stop "$guard_failed"
-  run live-with-clipboard "$touches" || exit 1
+  stand_in guard live-with-clipboard "$touches"
 else
-  run guard-scrolling || stop "$guard_failed"
-  run live-scrolling || exit 1
+  stand_in guard-scrolling live-scrolling
 fi

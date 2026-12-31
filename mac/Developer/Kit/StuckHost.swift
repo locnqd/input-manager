@@ -31,6 +31,7 @@ public struct IdleDesktop: Desktop {
   public var clipboard: any Clipboard { SilentClipboard() }
   public var pointer: CGPoint { .zero }
   public var nowMs: Double { SystemClock().nowMs }
+  public var frontAppSinceMs: Double { 0 }
   public func sleep(ms: Double) { Thread.sleep(forTimeInterval: ms / 1000) }
   public func post(_ input: Input) {}
   public func notifyDock(_ message: DockMessage) {}

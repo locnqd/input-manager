@@ -346,6 +346,7 @@ private final class SlowDesktop: Desktop {
   var clipboard: any Clipboard { fake.clipboard }
   var pointer: CGPoint { fake.pointer }
   var nowMs: Double { fake.nowMs }
+  var frontAppSinceMs: Double { fake.frontAppSinceMs }
   func sleep(ms: Double) {
     Thread.sleep(forTimeInterval: ms / 1000)
     fake.sleep(ms: ms)

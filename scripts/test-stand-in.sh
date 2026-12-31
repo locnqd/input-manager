@@ -7,41 +7,86 @@ trap 'rm -rf "$room"' EXIT
 cd "$room"
 
 installed="$room/Applications/Some.app"
-mkdir -p "$installed" App.app Tool.app
-echo old > "$installed/who"
+mkdir -p Applications App.app Tool.app bin
 echo new > App.app/who
 echo tool > Tool.app/who
+echo more | tee App.app/more > Tool.app/more
 
+fail() { echo "FAILED: $1" >&2; exit 1; }
+# What is installed, and that nothing else is left beside it.
 expect() {
   who=$(cat "$installed/who" 2>&1) || true
-  [ "$who" = "$1" ] || { echo "FAILED: $2: found '$who' instead of '$1'" >&2; exit 1; }
+  [ "$who" = "$1" ] || fail "$2: found '$who' instead of '$1'"
+  [ "$(ls -A Applications)" = Some.app ] || fail "$2: something is left over"
+}
+install_old() {
+  rm -rf "$installed" kept
+  mkdir "$installed"
+  echo old > "$installed/who"
+  echo more > "$installed/more"
+}
+stand_in() { "$script" "$installed" App.app Tool.app kept "$@"; }
+with_broken_ditto() { (PATH="$room/bin:$PATH" && export PATH && stand_in "$@"); }
+# In place of ditto: $1 is the app whose copy goes wrong, $2 what happens after
+# half of it.
+broken_ditto() {
+  cat > bin/ditto <<END
+#!/bin/sh
+[ "\$1" = "$1" ] || exec /usr/bin/ditto "\$@"
+mkdir "\$2" && cp "\$1/who" "\$2/who"
+$2
+END
+  chmod +x bin/ditto
 }
 
-# A copy that breaks off, first for the app, then for the tool.
-mkdir full
-for breaks in App.app Tool.app; do
-  cat > full/ditto <<END
-#!/bin/sh
-[ "\$1" != $breaks ] || { mkdir -p "\$2"; exit 1; }
-exec /usr/bin/ditto "\$@"
-END
-  chmod +x full/ditto
-  ! PATH="$room/full:$PATH" "$script" in "$installed" App.app Tool.app 2> /dev/null ||
-    { echo "FAILED: a full disk went unnoticed" >&2; exit 1; }
-  "$script" out "$installed"
-  expect old "a full disk"
+# On a full disk, the real one prints an error and exits with 0.
+for breaks in App.app Tool.app "$installed"; do
+  for how in "exit 0" "exit 1" 'kill -INT $PPID' 'kill -TERM $PPID'; do
+    install_old
+    broken_ditto "$breaks" "$how"
+    ! with_broken_ditto touch ran 2> /dev/null ||
+      fail "a bad copy of $breaks went unnoticed ($how)"
+    [ ! -e ran ] || fail "the command ran after a bad copy of $breaks ($how)"
+    expect old "a bad copy of $breaks ($how)"
+  done
 done
 
-"$script" in "$installed" App.app Tool.app
-expect tool "the tool stands in"
-# Even if no more copy can be made by now.
-echo 'exit 1' > full/ditto
-PATH="$room/full:$PATH" "$script" out "$installed"
+install_old
+stand_in cp "$installed/who" seen > /dev/null
+[ "$(cat seen)" = tool ] || fail "the tool did not stand in"
 expect new "the app is back"
-[ "$(ls Applications)" = Some.app ] || { echo "FAILED: something is left over" >&2; exit 1; }
+[ "$(cat kept/*/Some.app/who)" = old ] || fail "the app from before was not kept"
+
+install_old
+status=0
+stand_in sh -c "exit 7" > /dev/null || status=$?
+[ "$status" = 7 ] || fail "the command ended with 7, the script with $status"
+expect new "the command failed"
+
+# The second one starts while the first one runs, and must not disturb it.
+install_old
+status=0
+stand_in "$script" "$installed" App.app Tool.app kept touch ran > /dev/null 2>&1 || status=$?
+[ "$status" = 1 ] && [ ! -e ran ] || fail "two runs at once"
+expect new "two runs at once"
+
+# Killed, it cannot put anything right. The next one does.
+install_old
+stand_in sh -c 'kill -KILL $PPID' > /dev/null 2>&1 || true
+[ "$(cat "$installed/who")" = tool ] || fail "nothing was left to put right"
+broken_ditto Tool.app "exit 1"
+! with_broken_ditto true 2> /dev/null || fail "a bad copy went unnoticed"
+expect new "after a run that was killed"
+stand_in sh -c 'kill -KILL $PPID' > /dev/null 2>&1 || true
+stand_in true > /dev/null || fail "after a run that was killed no other one works"
+expect new "a whole run after one that was killed"
 
 rm -r "$installed"
-"$script" in "$installed" App.app Tool.app
-"$script" out "$installed"
+stand_in true
 expect new "nothing was installed before"
+
+rm -r "$installed"
+ln -s nowhere "$installed"
+stand_in true
+expect new "a link that leads nowhere was installed before"
 echo "stand-in.sh works"

@@ -96,6 +96,6 @@ In the address of a search, a plus sign stands for a space. It is sent as it is.
 | A report cannot be true | Leaves out positions outside the trackpad and uses the rest | Drops the whole touch, and says so if it happens three times. Each good touch in between makes up for one. A position just beyond the edge is still only left out |
 | Search, when a double tap is set too | Copies the selected text while it still waits for a second tap | Copies when the search is certain, so it can come up to 180 ms later. A double tap no longer touches the clipboard |
 | "Natural scrolling" was never changed, so macOS has not written it down | Takes it as off, and does not turn the mouse wheel | Takes it as on, which is what macOS does |
-| Something holds up an action for more than a second | The action comes late, in whatever window is in front then | The action is dropped |
+| Something holds up an action for more than a second, or until you are in another app | The action comes late, in whatever window is in front then | The action is dropped |
 | Something on the clipboard cannot be read when a search begins | Searches, and gives the rest back | Does not search, leaves the clipboard alone, and says why |
 | 4-finger gestures only in browsers | Fixed when the app is built, not a setting | Not offered: they work in every app |

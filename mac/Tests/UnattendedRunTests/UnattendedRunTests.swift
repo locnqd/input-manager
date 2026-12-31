@@ -165,6 +165,7 @@ private final class StubDesktop: Desktop {
   let clipboard: any Clipboard = NoClipboard()
   let pointer = CGPoint.zero
   var nowMs: Double { Double(DispatchTime.now().uptimeNanoseconds) / 1_000_000 }
+  let frontAppSinceMs = -Double.infinity
   func sleep(ms: Double) { Thread.sleep(forTimeInterval: ms / 1000) }
   func post(_ input: Input) { inputs.withLock { $0.append(input) } }
   func notifyDock(_: DockMessage) {}

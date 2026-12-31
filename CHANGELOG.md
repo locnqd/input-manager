@@ -22,5 +22,5 @@ Add only the headings that you need.
 - A swipe with three or four fingers no longer scrolls the page. Scrolling does not wait while an action is running.
 - "Reverse the mouse wheel" in the menu makes a mouse wheel scroll the classic way while "Natural scrolling" stays on for the trackpad.
 - A menu bar item switches the app and its parts on and off, and says what is missing.
-- An action that could not run within a second is dropped, so it never lands in another window.
-- If the clipboard cannot be read or given back, a search leaves it alone, and the menu says why.
+- An action that something held up is dropped if you went to another app meanwhile, or after a second at the latest.
+- If a search does nothing because of the clipboard or because it took too long, the menu says why.
