@@ -1,0 +1,40 @@
+import Host
+import Synchronization
+
+/// A module whose touches come from a file or a test.
+public final class PlayedTouches: Module {
+  public let id = "played"
+  public let title = "Played touches"
+
+  /// The other end of the module, for the one who plays.
+  public final class Player: Sendable {
+    /// Not a bare function: see `MultitouchSource`.
+    fileprivate struct Receiver: Sendable {
+      let send: @Sendable (ModuleEvent) -> Void
+    }
+    fileprivate let receiver = Mutex<Receiver?>(nil)
+    fileprivate let starts = Mutex(0)
+
+    public init() {}
+
+    public var isOpen: Bool { receiver.withLock { $0 != nil } }
+    public var timesStarted: Int { starts.withLock { $0 } }
+
+    public func touch(_ report: TouchReport) {
+      receiver.withLock { $0 }?.send(.touch(report))
+    }
+  }
+
+  private let player: Player
+
+  public init(player: Player) { self.player = player }
+
+  public func start(
+    sending send: @escaping @Sendable (ModuleEvent) -> Void
+  ) throws(ModuleProblem) {
+    player.starts.withLock { $0 += 1 }
+    player.receiver.withLock { $0 = Player.Receiver(send: send) }
+  }
+
+  public func stop() { player.receiver.withLock { $0 = nil } }
+}

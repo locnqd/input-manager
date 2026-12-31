@@ -15,6 +15,36 @@ let package = Package(
         .unsafeFlags([Context.packageDirectory + "/../core/target/release/libinput_core.a"])
       ]
     ),
+    // Stands between the modules, the core and the actions.
+    .target(name: "Host", dependencies: ["InputCore"]),
+    .target(
+      name: "TrackpadModule", dependencies: ["Host", "InputCore"], path: "Sources/Modules/Trackpad"),
+    // Keys, clicks, clipboard, links.
+    .target(name: "Actions", dependencies: ["InputCore"]),
+    // The menu bar app. The only place that puts the parts together.
+    .executableTarget(
+      name: "InputManager", dependencies: ["Host", "TrackpadModule", "Actions", "InputCore"],
+      path: "Sources/App"),
+
+    // For developers only. The app never contains any of it.
+    .target(
+      name: "DeveloperKit", dependencies: ["Host", "TrackpadModule", "InputCore"],
+      path: "Developer/Kit"),
+    .executableTarget(
+      name: "list-actions-through-host", dependencies: ["DeveloperKit", "Host", "InputCore"],
+      path: "Developer/ListActions"),
+    .executableTarget(
+      name: "unattended-run",
+      dependencies: ["DeveloperKit", "Host", "TrackpadModule", "Actions", "InputCore"],
+      path: "Developer/UnattendedRun", exclude: ["touches.jsonl"]),
+
     .testTarget(name: "InputCoreTests", dependencies: ["InputCore"]),
+    .testTarget(name: "HostTests", dependencies: ["Host", "DeveloperKit", "InputCore"]),
+    .testTarget(name: "ActionsTests", dependencies: ["Actions", "InputCore"]),
+    .testTarget(
+      name: "TrackpadModuleTests", dependencies: ["TrackpadModule", "DeveloperKit", "Host"]),
+    .testTarget(name: "AppTests", dependencies: ["InputManager", "Host"]),
+    .testTarget(
+      name: "UnattendedRunTests", dependencies: ["unattended-run", "Actions", "InputCore"]),
   ]
 )

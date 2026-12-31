@@ -1,0 +1,26 @@
+/// What the menu shows.
+public struct HostStatus: Equatable, Sendable {
+  public struct Module: Equatable, Sendable {
+    public var id: String
+    public var title: String
+    /// What the user chose. A module only runs while the Host is enabled too.
+    public var isOn: Bool
+    /// Set if the Host had to switch the module off.
+    public var problem: ModuleProblem?
+
+    public init(id: String, title: String, isOn: Bool, problem: ModuleProblem? = nil) {
+      self.id = id
+      self.title = title
+      self.isOn = isOn
+      self.problem = problem
+    }
+  }
+
+  public var isEnabled: Bool
+  public var modules: [Module]
+
+  public init(isEnabled: Bool, modules: [Module]) {
+    self.isEnabled = isEnabled
+    self.modules = modules
+  }
+}

@@ -1,0 +1,44 @@
+import Host
+
+/// What the user can do in the menu.
+enum MenuCommand: Equatable {
+  case setEnabled(Bool)
+  case setModule(String, isOn: Bool)
+  case openPrivacySettings
+  case quit
+}
+
+/// The lines of the menu, from top to bottom.
+struct MenuContent: Equatable {
+  enum Line: Equatable {
+    /// A tick is shown if `isOn` is true.
+    case button(String, isOn: Bool = false, MenuCommand)
+    case text(String)
+    case separator
+  }
+
+  var lines: [Line]
+  /// The icon is pale while no gesture can work.
+  var isActive: Bool
+
+  init(isEnabled: Bool, hasPermission: Bool, modules: [HostStatus.Module]) {
+    lines = [.button("Enabled", isOn: isEnabled, .setEnabled(!isEnabled)), .separator]
+    if !hasPermission {
+      lines += [
+        .text("Input Manager may not press keys yet."),
+        .text("Turn it on in Privacy & Security, under"),
+        .text("“System & App Protection Override”."),
+        .button("Open Privacy & Security…", .openPrivacySettings),
+        .separator,
+      ]
+    }
+    for module in modules {
+      let runs = module.isOn && module.problem == nil
+      lines.append(.button(module.title, isOn: runs, .setModule(module.id, isOn: !runs)))
+      if let problem = module.problem { lines.append(.text("  \(problem.message)")) }
+    }
+    lines += [.separator, .button("Quit Input Manager", .quit)]
+    isActive =
+      isEnabled && hasPermission && modules.contains { $0.isOn && $0.problem == nil }
+  }
+}
