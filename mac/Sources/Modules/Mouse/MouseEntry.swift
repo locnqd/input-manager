@@ -19,12 +19,12 @@ public struct MouseEntry: ModuleEntry {
       Section {
         Text(
           """
-          The wheel scrolls the classic way: down moves you down the page. The trackpad keeps \
-          its natural direction.
+          When this is on, the wheel scrolls the classic way: down moves you down the page. The \
+          trackpad keeps its natural direction.
           """)
         Text(
           """
-          This changes nothing while “Natural scrolling” is off in System Settings, because the \
+          It changes nothing while “Natural scrolling” is off in System Settings, because the \
           wheel scrolls the classic way then anyway.
           """)
       }

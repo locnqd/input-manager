@@ -1,4 +1,4 @@
-/// What the menu shows.
+/// What the panel shows.
 public struct HostStatus: Equatable, Sendable {
   public struct Module: Equatable, Sendable {
     public var id: String
