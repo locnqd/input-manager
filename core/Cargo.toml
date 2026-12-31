@@ -1,0 +1,15 @@
+[package]
+name = "input-core"
+version = "0.1.0"
+edition = "2024"
+description = "Recognises gestures from touch frames. No clock, no threads, no input or output."
+publish = false
+
+[lib]
+name = "input_core"
+# rlib: for the Rust tests and tools. staticlib: what the Swift app links.
+crate-type = ["rlib", "staticlib"]
+
+[lints.rust]
+unsafe_code = "deny" # allowed in one place only: src/c_api.rs
+missing_docs = "warn"

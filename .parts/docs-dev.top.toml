@@ -1,0 +1,7 @@
+part = "docs-dev"
+path = "."
+source = "https://github.com/locnqd/project-folder-structures"
+commit = "f784954c9abed66667bcadc936d347eb5db67838"
+
+[files]
+"docs/dev/README.md" = "12e63f9b62e1b53bf14a3c3815f1b70f5c93b2c6"

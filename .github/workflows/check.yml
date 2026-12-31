@@ -1,0 +1,48 @@
+name: Check
+
+on:
+  pull_request:
+  push:
+    branches: [main]
+
+permissions:
+  contents: read
+
+# A newer push to the same pull request replaces the run before it.
+concurrency:
+  group: check-${{ github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
+jobs:
+  core:
+    name: Rust core
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    defaults:
+      run:
+        working-directory: core
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - run: cargo --version && cargo clippy --version
+      - name: Format
+        run: cargo fmt --check
+      - name: Lints
+        run: cargo clippy --locked --all-targets -- --deny warnings
+      - name: Tests
+        run: cargo test --locked
+
+  mac:
+    name: Swift side
+    runs-on: xcode-27
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - run: sw_vers && cargo --version && swift --version
+      - name: Format
+        run: swift format lint --strict --recursive mac
+      - name: Build and test
+        run: scripts/test-mac.sh

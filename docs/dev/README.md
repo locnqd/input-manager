@@ -1,0 +1,16 @@
+# Pages for people and agents who change this project
+
+| The reader wants to | The page goes in |
+|---|---|
+| Learn it step by step | `tutorials/`, such as `tutorials/first-change.md` |
+| Do one task | `how-to/`, such as `how-to/update-packages.md` |
+| Look something up | `reference/`, such as `reference/words-we-use.md` |
+| Understand why it is so | `explanation/`, such as `explanation/how-it-fits-together.md` |
+
+One page does one of these jobs. Name it after what the reader looks for, in small letters with hyphens. If a folder is not there yet, create it with its first page.
+
+## Pages
+- [How touches become actions](explanation/how-touches-become-actions.md): the core, step by step
+- [Quirks](reference/quirks.md): behaviour that may surprise, and where it differs from MacGesture 4.5.3
+- [Compare recordings](how-to/compare-recordings.md): check a change against recorded touches
+- [Release a new version](releasing.md)

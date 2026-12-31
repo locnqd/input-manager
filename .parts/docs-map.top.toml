@@ -1,0 +1,7 @@
+part = "docs-map"
+path = "."
+source = "https://github.com/locnqd/project-folder-structures"
+commit = "f784954c9abed66667bcadc936d347eb5db67838"
+
+[files]
+"docs/README.md" = "8538ca612ae7dc66eb466bcd1ece0602caf2c15e"

@@ -1,0 +1,6 @@
+// Shows the C layer of the Rust core to Swift. The code itself is linked by
+// Package.swift.
+module CInputCore {
+    header "../../../core/include/input_core.h"
+    export *
+}

@@ -1,0 +1,7 @@
+part = "docs-user"
+path = "."
+source = "https://github.com/locnqd/project-folder-structures"
+commit = "f784954c9abed66667bcadc936d347eb5db67838"
+
+[files]
+"docs/user/README.md" = "614cf168b98e6fdf86850c716b290a08cadecf4d"
