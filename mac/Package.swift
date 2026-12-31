@@ -48,7 +48,8 @@ let package = Package(
     .target(
       name: "DeveloperKit",
       dependencies: [
-        "Host", "TrackpadModule", "MouseModule", "ScrollGate", "Actions", "InputCore",
+        "Host", "TrackpadModule", "MouseModule", "ScrollGate", "Actions", "InputCore", "OldApp",
+        "SettingsStorage",
       ],
       path: "Developer/Kit"),
     .executableTarget(

@@ -62,7 +62,7 @@ func listActions(of recording: Recording, settings: Settings) async -> String {
 let arguments = CommandLine.arguments.dropFirst().map { URL(filePath: $0) }
 guard (1...2).contains(arguments.count) else {
   FileHandle.standardError.write(
-    Data("usage: list-actions-through-host RECORDING.jsonl [SETTINGS.json]\n".utf8))
+    Data("usage: list-actions-through-host RECORDING.jsonl [SETTINGS]\n".utf8))
   exit(1)
 }
 do {

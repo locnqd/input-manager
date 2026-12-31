@@ -1,10 +1,19 @@
+import Actions
 import Foundation
 import InputCore
+import OldApp
+import SettingsStorage
+import TrackpadModule
 
 /// Reads the settings that the tools take. What the file leaves out keeps its
 /// default. The names are those of the Rust tool `list-actions`.
+///
+/// A property list counts as the settings of MacGesture. They go the whole way
+/// that the app takes with them, through its settings file to the core.
 public enum SettingsFile {
   public static func read(_ data: Data) throws -> Settings {
+    let list = try? PropertyListSerialization.propertyList(from: data, format: nil)
+    if let old = list as? [String: Any] { return try readOld(old) }
     let decoder = JSONDecoder()
     decoder.keyDecodingStrategy = .convertFromSnakeCase
     let file = try decoder.decode(File.self, from: data)
@@ -18,6 +27,18 @@ public enum SettingsFile {
     try set(&settings.three_finger_swipes, to: file.threeFingerSwipes)
     try set(&settings.four_finger_swipes, to: file.fourFingerSwipes)
     return settings
+  }
+
+  private static func readOld(_ values: [String: Any]) throws -> Settings {
+    guard let old = OldSettings(values) else {
+      throw Recording.Problem(description: "these are not the settings of MacGesture")
+    }
+    var section = SettingsSection()
+    old.trackpad.write(to: &section)
+    let settings = TrackpadSettings(section)
+    var actions = ActionSettings()
+    actions.customShortcuts = settings.shortcuts
+    return actions.forCore(settings.core)
   }
 
   private struct File: Decodable {
