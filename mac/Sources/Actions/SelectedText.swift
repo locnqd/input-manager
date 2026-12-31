@@ -10,6 +10,8 @@ struct SelectedText {
     case nothing
     /// Nothing was tried.
     case outOfReach(SearchProblem)
+    /// Nobody wants to know any more.
+    case refused(Permit.Refusal)
   }
 
   /// How long an app may take to copy.
@@ -24,10 +26,10 @@ struct SelectedText {
     let clipboard = desktop.clipboard
     guard clipboard.isReadable else { return .outOfReach(.clipboardNotAllowed) }
     guard let (saved, countBefore) = save(clipboard) else {
-      return permit.mayStart ? .outOfReach(.clipboardNotComplete) : .nothing
+      return permit.refusal.map(Selection.refused) ?? .outOfReach(.clipboardNotComplete)
     }
     // Reading a large clipboard takes a moment.
-    guard permit.mayStart else { return .nothing }
+    if let refusal = permit.refusal { return .refused(refusal) }
     press(.copy)
 
     let deadline = desktop.nowMs + Self.patienceMs

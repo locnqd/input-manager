@@ -22,6 +22,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
   private var isEnabled = true
   private var status = HostStatus(isEnabled: false, modules: [])
   private var searchTrouble = SearchTrouble()
+  private let alertness = Alertness()
 
   func applicationDidFinishLaunching(_: Notification) {
     let menu = StatusMenu { [weak self] in self?.obey($0) }
@@ -89,10 +90,11 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
 
   private func show(_ status: HostStatus) {
     self.status = status
-    menu?.show(
-      MenuContent(
-        isEnabled: isEnabled, hasPermission: permission.isGranted,
-        searchProblem: searchTrouble.problem, modules: status.modules))
+    let content = MenuContent(
+      isEnabled: isEnabled, hasPermission: permission.isGranted,
+      searchProblem: searchTrouble.problem, modules: status.modules)
+    menu?.show(content)
+    alertness.isNeeded = content.isActive
   }
 
   private func menuOpens() {

@@ -7,8 +7,9 @@ import Synchronization
 /// Runs one action after the other, so that their keys never mix. It has a queue
 /// of its own: while an action waits, the Host goes on.
 ///
-/// An action that could not start in time is dropped: whatever held it up, the
-/// window that it was meant for may be gone. `Permit` holds the rule.
+/// An action is dropped if it could not start in time, or if another app came to
+/// the front meanwhile: it was meant for the window that was there. `Permit`
+/// holds the rules.
 public final class ActionQueue: Sendable {
   /// Some apps miss a key that is released at once.
   static let holdMs = 15.0
@@ -45,8 +46,12 @@ public final class ActionQueue: Sendable {
     let desktop = desktop
     let permit = Permit(
       isCurrent: { [self] in door.withLock { $0.isOpen && $0.run == run } },
-      isInTime: { desktop.nowMs - dueAtMs <= Permit.mostAgeMs })
-    queue.async { self.start(action, for: gesture, permit) }
+      isInTime: { desktop.nowMs - dueAtMs <= Permit.mostAgeMs },
+      isInSameApp: { !action.isForAppInFront || desktop.frontAppSinceMs <= dueAtMs })
+    queue.async {
+      if let refusal = permit.refusal { return self.drop(action, because: refusal) }
+      self.start(action, for: gesture, permit)
+    }
   }
 
   /// What waits is dropped. What has begun ends.
@@ -75,9 +80,6 @@ public final class ActionQueue: Sendable {
   }
 
   private func start(_ action: Action, for gesture: Gesture, _ permit: Permit) {
-    guard permit.mayStart else {
-      return log("\(action.name ?? "unknown") dropped: too late, or switched off")
-    }
     if let shortcut = Shortcut.of(action) { return press(shortcut) }
     switch action {
     case .customShortcut:
@@ -92,27 +94,44 @@ public final class ActionQueue: Sendable {
     }
   }
 
+  /// A search says why it did nothing, as nobody can see it otherwise. Whoever
+  /// switched it off or went to another app knows.
+  private func drop(_ action: Action, because refusal: Permit.Refusal) {
+    log("\(action.name ?? "unknown") dropped: \(refusal.rawValue)")
+    if action == .searchGoogle, refusal == .tooLate { searchEnded(.tookTooLong) }
+  }
+
   /// Searches for the selected text. If there is none, opens the link that the
   /// pointer was on when the gesture ended.
   private func searchOrOpenLink(_ permit: Permit) {
     let point = desktop.pointer
     let selection = SelectedText(desktop: desktop, permit: permit, press: press).read()
-    if case .outOfReach(let problem) = selection { return searchEnded(problem) }
-    searchEnded(nil)
-    guard permit.isInTime() else { return log("search dropped: it took too long") }
     switch selection {
+    case .outOfReach(let problem): return searchEnded(problem)
+    case .refused(let refusal): return drop(.searchGoogle, because: refusal)
     case .text(let text):
+      // The app may have taken long to copy it. A search that was switched off
+      // by now still ends.
+      if let refusal = permit.refusal, refusal != .switchedOff {
+        return drop(.searchGoogle, because: refusal)
+      }
       var search = URLComponents(string: "https://www.google.com/search")!
       search.queryItems = [URLQueryItem(name: "q", value: text)]
       if let url = search.url { desktop.openInDefaultBrowser(url, inBackground: false) }
     case .nothing:
-      LinkOpener(
+      let refusal = LinkOpener(
         desktop: desktop, permit: permit, inBackground: settings.opensLinksInBackground,
         click: { [self] in click(.left, at: $0, modifiers: $1) },
-        later: { [self] work in queue.async { if permit.mayStart { work() } } }
+        later: { [self] work in
+          queue.async {
+            if let refusal = permit.refusal { return self.drop(.searchGoogle, because: refusal) }
+            work()
+          }
+        }
       ).openLink(at: point)
-    case .outOfReach: break
+      if let refusal { return drop(.searchGoogle, because: refusal) }
     }
+    searchEnded(nil)
   }
 
   private func press(_ shortcut: Shortcut) {
@@ -126,5 +145,12 @@ public final class ActionQueue: Sendable {
     desktop.post(.mouse(button, at: point, modifiers: modifiers, isDown: true))
     desktop.sleep(ms: Self.holdMs)
     desktop.post(.mouse(button, at: point, modifiers: modifiers, isDown: false))
+  }
+}
+
+extension Action {
+  /// These look the same whatever app is in front.
+  fileprivate var isForAppInFront: Bool {
+    ![.missionControl, .launchpad, .spotlight].contains(self)
   }
 }

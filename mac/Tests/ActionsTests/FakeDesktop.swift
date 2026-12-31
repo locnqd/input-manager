@@ -41,6 +41,7 @@ final class FakeDesktop: Desktop, @unchecked Sendable {
 
   var nowMs: Double { fakeClipboard.nowMs }
   func sleep(ms: Double) { fakeClipboard.wait(ms: ms) }
+  var frontAppSinceMs: Double { nowMs < leavesAtMs ? -.infinity : leavesAtMs }
 
   func post(_ input: Input) {
     switch input {

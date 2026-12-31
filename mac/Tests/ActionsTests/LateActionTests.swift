@@ -1,5 +1,6 @@
 import Foundation
 import InputCore
+import Synchronization
 import Testing
 
 @testable import Actions
@@ -97,6 +98,144 @@ struct LateActionTests {
     queue.run(.searchGoogle, for: gesture, dueAtMs: 0)
     queue.settle()
     #expect(desktop.log == search)
+  }
+}
+
+/// Within the second too, the user can go to another app.
+struct OtherAppTests {
+  private let mail = FrontApp(processID: 1, bundleURL: nil, isBrowser: false, isChromium: false)
+  private let link = Link(url: URL(string: "https://example.com/a"))
+  private let search = ["0 cmd 8 down", "15 cmd 8 up"]
+
+  /// The search ends at 700. The user left at 600.
+  @Test(arguments: [
+    (Action.closeTab, 0), (.customShortcut, 0), (.middleClick, 0), (.searchGoogle, 0),
+    (.appExpose, 0),
+    // They look the same everywhere.
+    (.missionControl, 1), (.launchpad, 1), (.spotlight, 2),
+  ])
+  func anActionForTheAppBeforeIsDropped(action: Action, inputs: Int) {
+    let desktop = FakeDesktop(app: mail, link: link)
+    desktop.linkTakesMs = 505
+    desktop.leavesAtMs = 600
+    var settings = ActionSettings()
+    settings.customShortcuts[gesture] = .copy
+    let queue = ActionQueue(desktop: desktop, settings: settings)
+    queue.run(.searchGoogle, for: gesture, dueAtMs: 0)
+    queue.run(action, for: gesture, dueAtMs: 300)
+    queue.settle()
+    #expect(desktop.nowMs >= 700)
+    #expect(desktop.log.count == search.count + inputs)
+  }
+
+  /// Such as in the browser that the search has opened.
+  @Test func aGestureInTheNewAppCounts() {
+    let desktop = FakeDesktop()
+    desktop.leavesAtMs = 600
+    desktop.sleep(ms: 700)
+    let queue = ActionQueue(desktop: desktop)
+    queue.run(.closeTab, for: gesture, dueAtMs: 650)
+    queue.settle()
+    #expect(desktop.log.count == 2)
+  }
+
+  /// If the Host was held up, the gesture is older than the call.
+  @Test func whatCountsIsTheTimeOfTheGesture() {
+    let desktop = FakeDesktop()
+    desktop.leavesAtMs = 600
+    desktop.sleep(ms: 700)
+    let queue = ActionQueue(desktop: desktop)
+    queue.run(.closeTab, for: gesture, dueAtMs: 500)
+    queue.settle()
+    #expect(desktop.log.isEmpty)
+  }
+
+  @Test func aSearchCopiesNothingInTheNextApp() {
+    let desktop = FakeDesktop(copies: ("word", afterMs: 5))
+    desktop.fakeClipboard.readingTakesMs = 300
+    desktop.leavesAtMs = 200
+    let queue = ActionQueue(desktop: desktop)
+    queue.run(.searchGoogle, for: gesture, dueAtMs: 0)
+    queue.settle()
+    #expect(desktop.log.isEmpty)
+  }
+
+  /// The search is over, but the clipboard still comes back.
+  @Test func whoLeavesWhileTheAppCopiesGetsTheClipboardBack() {
+    let desktop = FakeDesktop(copies: ("word", afterMs: 100))
+    let before = FakeClipboard.contents("mine")
+    desktop.fakeClipboard.replace(with: before)
+    desktop.leavesAtMs = 50
+    let queue = ActionQueue(desktop: desktop)
+    queue.run(.searchGoogle, for: gesture, dueAtMs: 0)
+    queue.settle()
+    #expect(desktop.log == search)
+    #expect(desktop.fakeClipboard.contents() == before)
+  }
+
+  @Test func itIsKnownSinceWhenAnAppIsInFront() {
+    let app = Mutex<pid_t?>(1)
+    let nowMs = Mutex(1000.0)
+    let watch = FrontAppWatch(
+      look: { app.withLock { $0 } }, nowMs: { nowMs.withLock { $0 } })
+    #expect(watch.sinceMs == -.infinity)
+    app.withLock { $0 = 2 }
+    #expect(watch.sinceMs == 1000)
+    nowMs.withLock { $0 = 2000 }
+    #expect(watch.sinceMs == 1000)
+    app.withLock { $0 = 1 }
+    #expect(watch.sinceMs == 2000)
+  }
+}
+
+/// Nobody sees why a search did nothing, so it has to say so.
+struct SearchHeldUpTests {
+  private let mail = FrontApp(processID: 1, bundleURL: nil, isBrowser: false, isChromium: false)
+  private let link = Link(url: URL(string: "https://example.com/a"))
+
+  enum HeldUp: CaseIterable { case byLink, byClipboard, byActionBefore, byRefusal }
+
+  @Test(arguments: HeldUp.allCases)
+  func itSaysThatItTookTooLong(heldUp: HeldUp) {
+    var app = mail
+    app.isBrowser = heldUp == .byRefusal
+    let desktop = FakeDesktop(app: app, link: link, opensLinks: heldUp != .byRefusal)
+    var dueAtMs = 0.0
+    switch heldUp {
+    case .byLink: desktop.linkTakesMs = 2000
+    case .byClipboard: desktop.fakeClipboard.readingTakesMs = 2000
+    case .byActionBefore: dueAtMs = -1001
+    case .byRefusal: desktop.refusingTakesMs = 2000
+    }
+    let problems = problems(on: desktop) { $0.run(.searchGoogle, for: gesture, dueAtMs: dueAtMs) }
+    #expect(problems.last == .tookTooLong)
+  }
+
+  /// Whoever switched it off or went away knows why. An earlier hint stays.
+  @Test func otherwiseItSaysNothing() {
+    let desktop = FakeDesktop(app: mail, link: link)
+    desktop.linkTakesMs = 100
+    desktop.leavesAtMs = 250
+    #expect(problems(on: desktop) { $0.run(.searchGoogle, for: gesture, dueAtMs: 0) }.isEmpty)
+
+    let other = FakeDesktop(app: mail, link: link)
+    let switchedOff = problems(on: other) { queue in
+      other.afterLink = { queue.dropWaiting() }
+      queue.run(.searchGoogle, for: gesture, dueAtMs: 0)
+    }
+    #expect(switchedOff.isEmpty)
+  }
+
+  private func problems(
+    on desktop: FakeDesktop, _ act: (ActionQueue) -> Void
+  ) -> [SearchProblem?] {
+    let heard = Mutex<[SearchProblem?]>([])
+    let queue = ActionQueue(
+      desktop: desktop, searchEnded: { problem in heard.withLock { $0.append(problem) } })
+    act(queue)
+    queue.settle()
+    queue.settle()
+    return heard.withLock { $0 }
   }
 }
 

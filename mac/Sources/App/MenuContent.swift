@@ -39,9 +39,14 @@ struct MenuContent: Equatable {
     }
     if let searchProblem { lines += Self.lines(about: searchProblem) + [.separator] }
     for module in modules {
-      let runs = module.isOn && module.problem == nil
-      lines.append(.button(module.title, isOn: runs, .setModule(module.id, isOn: !runs)))
-      if let problem = module.problem { lines.append(.text("  \(problem.message)")) }
+      lines.append(
+        .button(module.title, isOn: module.isOn, .setModule(module.id, isOn: !module.isOn)))
+      if let problem = module.problem {
+        lines += [
+          .text("  \(problem.message)"),
+          .button("  Try Again", .setModule(module.id, isOn: true)),
+        ]
+      }
     }
     lines += [.separator, .button("Quit Input Manager", .quit)]
     isActive =
@@ -59,6 +64,11 @@ struct MenuContent: Equatable {
       [
         .text("The last search did nothing, to protect the clipboard."),
         .text("Copy something else, then search again."),
+      ]
+    case .tookTooLong:
+      [
+        .text("Something held up the last search, so it did nothing."),
+        .text("Search again."),
       ]
     }
   }

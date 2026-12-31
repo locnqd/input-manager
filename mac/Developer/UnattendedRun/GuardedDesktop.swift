@@ -59,6 +59,7 @@ final class GuardedDesktop: Desktop {
   var clipboard: any Clipboard { real.clipboard }
   var pointer: CGPoint { real.pointer }
   var nowMs: Double { real.nowMs }
+  var frontAppSinceMs: Double { real.frontAppSinceMs }
   func sleep(ms: Double) { real.sleep(ms: ms) }
   func frontApp(at point: CGPoint) -> FrontApp? { nil }
   func link(at point: CGPoint, in app: FrontApp, while isWanted: () -> Bool) -> Link? { nil }

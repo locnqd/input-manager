@@ -1,6 +1,13 @@
 /// Says whether an action may still do something. It is asked right before the
 /// action starts, and again after everything that can take long.
 struct Permit: Sendable {
+  /// Why an action has to be dropped.
+  enum Refusal: String {
+    case switchedOff = "switched off"
+    case tooLate = "too late"
+    case otherAppInFront = "another app came to the front"
+  }
+
   /// How old a gesture may be when its action does something.
   ///
   /// The slowest ordinary case is an action behind a search that finds nothing
@@ -13,6 +20,14 @@ struct Permit: Sendable {
   /// Nothing was switched off since the gesture.
   let isCurrent: @Sendable () -> Bool
   let isInTime: @Sendable () -> Bool
+  /// No other app came to the front since the gesture.
+  let isInSameApp: @Sendable () -> Bool
 
-  var mayStart: Bool { isCurrent() && isInTime() }
+  var refusal: Refusal? {
+    if !isCurrent() { return .switchedOff }
+    if !isInTime() { return .tooLate }
+    return isInSameApp() ? nil : .otherAppInFront
+  }
+
+  var mayStart: Bool { refusal == nil }
 }

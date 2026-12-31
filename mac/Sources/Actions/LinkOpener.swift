@@ -10,12 +10,17 @@ struct LinkOpener: Sendable {
   /// Runs something as an action of its own, if it is still wanted then.
   let later: @Sendable (@escaping @Sendable () -> Void) -> Void
 
-  func openLink(at point: CGPoint) {
-    guard let app = desktop.frontApp(at: point),
-      let link = desktop.link(at: point, in: app, while: { permit.mayStart }),
-      // Looking for it can take long, and the user goes on meanwhile.
-      permit.mayStart, desktop.frontApp(at: point) == app
-    else { return }
+  /// Says so if it had to give up on the way.
+  func openLink(at point: CGPoint) -> Permit.Refusal? {
+    guard let app = desktop.frontApp(at: point) else { return permit.refusal }
+    let link = desktop.link(at: point, in: app, while: { permit.mayStart })
+    // Looking for it can take long, and the user goes on meanwhile.
+    if let refusal = permit.refusal { return refusal }
+    if let link, desktop.frontApp(at: point) == app { open(link, at: point, in: app) }
+    return nil
+  }
+
+  private func open(_ link: Link, at point: CGPoint, in app: FrontApp) {
     // Without a full address, only a real click finds the way.
     guard let url = link.url, let scheme = url.scheme?.lowercased() else {
       return clickLink(at: point)
