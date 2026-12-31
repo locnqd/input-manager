@@ -46,6 +46,7 @@ fn table() -> Vec<Row> {
         ("a tap of 16 ms is too short", one(hold(4, 16.0)), nothing, nothing),
         ("a tap of 24 ms", one(hold(4, 24.0)), "tap 4F x1 -> new_tab", "tap 4F x1 -> copy"),
         ("a tap of 112 ms", one(hold(4, 112.0)), "tap 4F x1 -> new_tab", "tap 4F x1 -> copy"),
+        ("a tap of 120 ms", one(hold(4, 120.0)), "tap 4F x1 -> new_tab", "tap 4F x1 -> copy"),
         ("a tap of 128 ms is too long", one(hold(4, 128.0)), nothing, nothing),
         ("a tap that slides 2 %", one(swipe(4, 0.02, 0.0, 64.0)), "tap 4F x1 -> new_tab", "tap 4F x1 -> copy"),
         ("a tap that slides 4 %", one(swipe(4, 0.04, 0.0, 64.0)), nothing, nothing),
@@ -69,6 +70,21 @@ fn every_gesture_does_what_the_table_says() {
             others,
             "{name}, other settings"
         );
+    }
+}
+
+#[test]
+fn a_tap_of_120_ms_counts_however_long_the_mac_has_been_running() {
+    // Times in seconds cannot be written exactly, so 120 ms come out as
+    // slightly more or less, depending on when they begin.
+    for i in 0..5000 {
+        let landed = 1000.0 + f64::from(i) * 97.003;
+        let mut player = Player::new(Settings::default());
+        player.rest(landed * 1000.0, 4);
+        player.rest((landed + 0.12) * 1000.0, 3);
+        player.rest((landed + 0.128) * 1000.0, 0);
+        player.wait_until(landed * 1000.0 + 5000.0);
+        assert_eq!(player.summary(), "tap 4F x1 -> new_tab", "{landed}");
     }
 }
 

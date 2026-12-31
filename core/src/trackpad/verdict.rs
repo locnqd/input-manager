@@ -3,6 +3,10 @@
 use super::touch::Touch;
 use crate::{Action, Direction, Settings, SwipeSettings, TapSettings};
 
+/// Trackpads report in steps of 8 ms, so a touch often lasts exactly as long as
+/// a tap may. What is lost in calculating must not decide then.
+const ROUNDING_MS: f64 = 0.001;
+
 #[derive(Debug, PartialEq)]
 pub(crate) enum Verdict {
     /// A swipe. Its action may be "none": it is still a swipe, not a tap.
@@ -39,7 +43,7 @@ pub(crate) fn judge(touch: &Touch, settings: &Settings) -> Verdict {
 
 fn is_tap(touch: &Touch, taps: &TapSettings) -> bool {
     touch.lasted_ms > taps.longer_than_ms
-        && touch.lasted_ms < taps.shorter_than_ms
+        && touch.lasted_ms <= taps.at_most_ms + ROUNDING_MS
         && touch.furthest < taps.moves_less_than
 }
 

@@ -10,7 +10,7 @@ pub fn parse(text: &str) -> Result<Settings, String> {
         let (taps, swipes) = (&mut settings.taps, &mut settings.swipes);
         match name.as_str() {
             "tap_window_ms" => taps.window_ms = value.number()?,
-            "tap_shorter_than_ms" => taps.shorter_than_ms = value.number()?,
+            "tap_at_most_ms" => taps.at_most_ms = value.number()?,
             "tap_moves_less_than" => taps.moves_less_than = value.number()? as f32,
             "three_finger_taps" => taps.three = tap_group(value)?,
             "four_finger_taps" => taps.four = tap_group(value)?,

@@ -31,7 +31,7 @@ The verdict is one of three:
 | Verdict | When, with the default settings |
 |---|---|
 | Swipe | At least 8 % of the trackpad up or down, and at least 1.5 times as far as to the side |
-| Tap | Longer than 20 ms, shorter than 120 ms, and moved less than 3 % |
+| Tap | Longer than 20 ms, at most 120 ms, and moved less than 3 % |
 | Neither | Everything else, such as resting fingers |
 
 ## Why a tap sometimes waits

@@ -31,8 +31,8 @@ pub struct TapGroup {
 pub struct TapSettings {
     /// A tap lasts longer than this.
     pub longer_than_ms: f64,
-    /// A tap is shorter than this.
-    pub shorter_than_ms: f64,
+    /// A tap lasts at most this long.
+    pub at_most_ms: f64,
     /// The fingers stay closer than this to where they landed. The trackpad is
     /// 1 wide and 1 high.
     pub moves_less_than: f32,
@@ -97,7 +97,7 @@ impl Default for TapSettings {
         let group = |enabled, actions| TapGroup { enabled, actions };
         Self {
             longer_than_ms: 20.0,
-            shorter_than_ms: 120.0,
+            at_most_ms: 120.0,
             moves_less_than: 0.03,
             window_ms: 350.0,
             three: group(true, [Action::SearchGoogle, Action::None, Action::None]),

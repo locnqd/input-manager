@@ -50,7 +50,7 @@ pub struct CSwipeGroup {
 #[derive(Clone, Copy)]
 pub struct CSettings {
     tap_longer_than_ms: f64,
-    tap_shorter_than_ms: f64,
+    tap_at_most_ms: f64,
     tap_window_ms: f64,
     swipe_at_least_ms: f64,
     swipe_at_most_ms: f64,
@@ -341,7 +341,7 @@ impl From<&Settings> for CSettings {
         } = settings;
         Self {
             tap_longer_than_ms: taps.longer_than_ms,
-            tap_shorter_than_ms: taps.shorter_than_ms,
+            tap_at_most_ms: taps.at_most_ms,
             tap_window_ms: taps.window_ms,
             swipe_at_least_ms: swipes.at_least_ms,
             swipe_at_most_ms: swipes.at_most_ms,
@@ -368,7 +368,7 @@ impl CSettings {
         Some(Settings {
             taps: TapSettings {
                 longer_than_ms: self.tap_longer_than_ms,
-                shorter_than_ms: self.tap_shorter_than_ms,
+                at_most_ms: self.tap_at_most_ms,
                 moves_less_than: self.tap_moves_less_than,
                 window_ms: self.tap_window_ms,
                 three: self.three_finger_taps.to_group()?,

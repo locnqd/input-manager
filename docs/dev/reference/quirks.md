@@ -18,7 +18,7 @@ Swipes are looked at before taps, and a swipe may be as short as a tap.
 
 - **The hand:** taps twice, quickly, and slides while the fingers are down. The trackpad may even see only one touch.
 - **The app:** close tab, and neither copy nor refresh.
-- **The threshold:** again the 8 %. A movement only has to take 10 ms to be a swipe. A tap would have to move less than 3 % and be shorter than 120 ms.
+- **The threshold:** again the 8 %. A movement only has to take 10 ms to be a swipe. A tap would have to move less than 3 % and last at most 120 ms.
 
 *Example:* Four fingers are down for 104 ms and slide 13 % down and 4 % to the side: close tab. A tap that waited is swallowed (quirk 11).
 
@@ -82,6 +82,7 @@ The waiting tap acts when that touch is judged, or when its window closes, which
 | Situation | MacGesture 4.5.3 | Input Manager |
 |---|---|---|
 | The next touch lands just after the window closed, up to about 10 ms late | Its timer usually fires about 10 ms late, so the first tap is often lost | Decides by the times of the touches: both taps count |
+| A touch lasts exactly 120 ms, which is common, since trackpads report every 8 ms | Rounding decides, so it depends on how long the Mac has been running. More often than not it is a tap | Always a tap |
 | Two trackpads are touched at once | Mixes the fingers of both, which can look like a gesture nobody made | Follows the one touched first, and ignores the other until it is released |
 | A trackpad falls silent while it is touched | Scrolling can stay blocked | After 1 second the touch is forgotten and scrolling is free |
 | A report cannot be true | Leaves out positions outside the trackpad and uses the rest | Drops the whole touch, and reports three such reports in a row. A position just beyond the edge is still only left out |

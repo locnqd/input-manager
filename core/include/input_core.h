@@ -58,7 +58,7 @@ typedef struct {
 
 typedef struct {
     double tap_longer_than_ms;
-    double tap_shorter_than_ms;
+    double tap_at_most_ms;
     double tap_window_ms;
     double swipe_at_least_ms;
     double swipe_at_most_ms;
