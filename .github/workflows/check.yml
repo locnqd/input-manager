@@ -54,9 +54,11 @@ jobs:
         run: scripts/test-stand-in.sh
       - name: Package, signed ad hoc
         run: scripts/package-app.sh
-      # It has no permission here, so it only shows its menu.
-      - name: The app starts and stays
+      # It has no permission here, so it only shows its icon.
+      - name: The app starts, writes its settings and stays
         run: |
-          "dist/Input Manager.app/Contents/MacOS/InputManager" &
+          settings=$(mktemp -d)
+          "dist/Input Manager.app/Contents/MacOS/InputManager" --settings-folder "$settings" &
           sleep 5
           kill $!
+          grep '"version" : 1' "$settings/settings.json"
