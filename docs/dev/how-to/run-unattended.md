@@ -27,17 +27,20 @@ You see `RESULT: passed` twice: once for the guard, once for the keys. In betwee
 
 ## Scrolling
 
-Steps 1 to 3 are the same. Then:
+Steps 1 to 3 are the same. **Also quit every other app that changes scrolling or the mouse,** such as one that reverses the wheel or smooths scrolling. It would change the events under test. Then:
 
 ```shell
 SIGNING_IDENTITY="NAME OR HASH" scripts/try-live.sh scrolling
 ```
 
-This opens the real scroll gate, moves the pointer to the test window and sends made-up scroll events there. You see `RESULT: passed` twice again, for the guard and for the scrolling. The lines in between say:
+This opens the real scroll gate, sends made-up scroll events to the test window, and needs the pointer there. **So the pointer jumps to the window, and back at the end. Leave the mouse alone, except for one step of the wheel if you have one. If you move the pointer off the window or click another one, the run ends at once.**
+
+ You see `RESULT: passed` twice again, for the guard and for the scrolling. The lines in between say:
 
 - how late events arrive without the app, with it, and while searches wait and the Host hangs. More than 90 ms is a fault;
 - what happens to three kinds of events before, during and after a swipe: from fingers, rolling on, and from a wheel. Each one `arrives`, is `held`, or is `turned`;
 - that scrolling is free a second after the Host hung in the middle of a swipe;
+- which of the newer fields a real wheel fills, if you turned one over the test window. The gate turns them, but no made-up event shows whether macOS uses them;
 - that scrolling is free right after a second program that held it back was killed.
 
 This is the only part that uses the real gate, so it changes the scrolling of the whole Mac while it runs. For up to 5 seconds at a time nothing scrolls.

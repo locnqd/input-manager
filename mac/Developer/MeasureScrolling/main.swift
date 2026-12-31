@@ -9,14 +9,8 @@ import Synchronization
 import class Host.Host  // Foundation has a Host too.
 
 // Measures how long a scroll event is in the gate: with an app that has nothing
-// to do, and while an action waits and the Host hangs. The events are made up
-// and go to nobody. `docs/dev/how-to/measure-scrolling.md` says more.
-
-let eventsPerRun = 10_000
-/// Fails above these. They are far below the 180 ms that an action waits, and
-/// far above what a busy machine adds by itself.
-let mostMedianMs = 0.1
-let mostWorstMs = 90.0
+// to do, and while all that could hold it up hangs. The events are made up and
+// go to nobody. `docs/dev/how-to/measure-scrolling.md` says more.
 
 let clock = SystemClock()
 let scrolling = MadeUpTap.Player()
@@ -30,71 +24,40 @@ host.settle()
 guard scrolling.isOpen else { fatalError("the gate is closed") }
 gate.turnWheel(true)
 
-/// Sends the events on a thread like that of the real tap, about ten in each
-/// millisecond, and returns how long each was in the gate.
-func measure() async -> [Double] {
-  await withCheckedContinuation { done in
-    let thread = Thread {
-      let kinds = [
-        CGEvent.wheel(up: 1, aside: 1), .trackpadScroll(up: 5),
-        .trackpadScroll(up: 5, isMomentum: true),
-      ]
-      var times: [Double] = []
-      times.reserveCapacity(eventsPerRun)
-      for index in 0..<eventsPerRun {
-        // Every kind of block, and none, takes its turn.
-        let blocks: [ScrollBlock] = [.nothing, .momentum, .everything]
-        gate.hold(blocks[index / 3 % 3], untilMs: clock.nowMs + 1000)
-        let begin = clock.nowMs
-        scrolling.send(kinds[index % 3])
-        times.append(clock.nowMs - begin)
-        usleep(100)
-      }
-      done.resume(returning: times)
-    }
-    thread.qualityOfService = .userInteractive
-    thread.start()
-  }
-}
+/// Far more than a run takes. An event that waits for one of the hanging parts
+/// waits as long.
+let mostRunMs = 30_000.0
 
-func report(_ name: String, _ times: [Double]) -> Bool {
-  let sorted = times.sorted()
-  let us = { (ms: Double) in (ms * 1000).formatted(.number.precision(.fractionLength(1))) }
-  let median = sorted[sorted.count / 2]
-  let worst = sorted.last!
-  print(
-    "\(name): \(times.count) events, median \(us(median)) µs, "
-      + "99.9% within \(us(sorted[sorted.count * 999 / 1000])) µs, worst \(us(worst)) µs")
-  return median <= mostMedianMs && worst <= mostWorstMs
-}
+let calm = Delays("nothing else to do")
+guard calm.measure(through: scrolling, gate, mostMs: mostRunMs) else { fail("scrolling waited") }
 
-let calm = report("nothing else to do", await measure())
-
-let hostHangs = Atomic<Bool>(false)
-Task {
-  await host.register(
-    StuckModule(forMs: 8000) { hostHangs.store(true, ordering: .relaxed) })
-  hostHangs.store(false, ordering: .relaxed)
-}
-while !hostHangs.load(ordering: .relaxed) { try await Task.sleep(for: .milliseconds(1)) }
-
+let stuck = StuckModule(mostMs: 2 * mostRunMs)
+await stuck.hang(host)
 let searches = SteadySearches()
 searches.start()
 while searches.count == 0 { try await Task.sleep(for: .milliseconds(1)) }
 let countBefore = searches.count
 let begin = clock.nowMs
-let busy = report("actions wait, the Host hangs", await measure())
+let busy = Delays("actions wait, Host and main thread hang")
+guard busy.measure(through: scrolling, gate, mostMs: mostRunMs) else {
+  fail("scrolling waited for something that hung")
+}
 let tookMs = clock.nowMs - begin
 let count = searches.count - countBefore
-let hostStillHung = hostHangs.load(ordering: .relaxed)
+let hostHungToTheEnd = stuck.letGo()
 searches.stop()
 print(
   "  \(count) searches waited one after the other in \(Int(tookMs)) ms; "
-    + "the Host hung to the end: \(hostStillHung)")
+    + "the Host hung to the end: \(hostHungToTheEnd)")
 
 // A search takes about 200 ms. With pauses between them there were far fewer.
-let isProven = Double(count) >= tookMs / 400 && count > 0 && hostStillHung
-let problem = isProven ? "scrolling waited" : "nothing was waiting"
-let passed = calm && busy && isProven
-print("RESULT: \(passed ? "passed" : "failed, \(problem)")")
-exit(passed ? 0 : 2)
+guard Double(count) >= tookMs / 400, count > 0, hostHungToTheEnd else {
+  fail("nothing was waiting")
+}
+guard calm.areShort, busy.areShort else { fail("scrolling waited") }
+print("RESULT: passed")
+
+func fail(_ problem: String) -> Never {
+  print("RESULT: failed, \(problem)")
+  exit(2)
+}

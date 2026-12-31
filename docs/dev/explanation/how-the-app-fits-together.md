@@ -79,10 +79,10 @@ There is no way to ask every app what is selected, except to copy it. So the cli
 | What | Then |
 |---|---|
 | The core meets a fault | Scrolling is free at once, and a new core takes over. After three faults within a minute, the module is switched off, and the menu says so |
-| macOS switches the scroll gate off because it was slow | It is switched on again. The third time within a minute it is closed, scrolling is left as it is, and the menu says so |
+| macOS switches the scroll gate off because it was slow | It is switched on again. The third time within a minute, or the sixth within a day, it is closed, scrolling is left as it is, and the menu says so |
 | The touch data makes no sense | The module is switched off, and the menu says "Touch data is not usable" |
 | A module cannot start, such as without a trackpad | The menu says why, and the Host tries again every 5 seconds and when the Mac wakes up. In the menu you can try at once, or switch the module off |
-| The permission is missing | No module runs, and the menu says where to grant it |
+| The permission is missing, or is taken away | No module runs, the scroll gate is closed, and the menu says where to grant it. Once it is granted, all of it comes back by itself |
 | The Mac goes to sleep | Whatever waited is dropped |
 | The Mac slept | All modules start again, because there may be other trackpads |
 
@@ -90,9 +90,10 @@ There is no way to ask every app what is selected, except to copy it. So the cli
 
 ## Off means off
 
-A module that is off holds no device and no timer, and there is no core either. While nobody touches the trackpad, nothing runs: macOS calls the app when a finger arrives. The scroll gate is only there while a module that is on needs it.
+A module that is off holds no device and no timer, and there is no core either. While nobody touches the trackpad, almost nothing runs: macOS calls the app when a finger arrives. The scroll gate is only there while a module that is on needs it.
 
-In three cases the app looks again every 5 seconds, because macOS does not tell:
-- while the permission is missing;
-- while a module is on but cannot start;
-- while the Mouse module is on, whether "Natural scrolling" was changed.
+Some things the app has to look up again and again, because macOS does not tell:
+- every 3 to 4 seconds, whether it has the permission. **An open gate without the permission could hold up all scrolling,** so this never stops;
+- every 5 seconds, while a module is on but cannot start, whether it can now;
+- every 5 seconds, while the Mouse module is on, whether "Natural scrolling" was changed;
+- every 5 seconds, while the scroll gate is open, whether macOS has taken it away.

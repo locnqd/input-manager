@@ -50,6 +50,17 @@ struct ScrollRunTests {
     #expect(problem?.hasPrefix("with the app, no touch, expected") == true)
   }
 
+  /// Then the events at the end would show nothing.
+  @Test func aHostThatHangsTooShortIsNoticed() async {
+    let way = Way()
+    let run = ScrollRun(
+      stream: way.stream(), hangsForMs: 1000,
+      makeTap: { [way] in MadeUpTap(player: way.scrolling) })
+    let problem = await run.problem()
+    run.end()
+    #expect(problem == "the Host did not hang to the end")
+  }
+
   @Test func theGuardStopsTheRunForGood() async {
     let way = Way()
     way.obstacle.withLock { $0 = "the screen is locked" }
@@ -68,6 +79,19 @@ struct ScrollRunTests {
     stream.arrived(.wheel(up: -1))
     #expect(stream.sentCount == 1)
     #expect(stream.arrival(of: number)?.way == 1)
+  }
+
+  @Test func theFirstStepOfARealWheelIsLookedAt() {
+    let stream = Way().stream()
+    stream.send(.wheel(up: 1))
+    stream.arrived(.trackpadScroll(up: 1))
+    #expect(stream.realWheel == nil)
+
+    let step = CGEvent.wheel(up: 1)
+    step.setDoubleValueField(.scrollWheelEventRawDeltaAxis1, value: 1)
+    stream.arrived(step)
+    stream.arrived(.wheel(up: 1))
+    #expect(stream.realWheel?.description == "raw filled, accelerated empty")
   }
 
   @Test func withoutTheTestWindowNothingIsSent() {
