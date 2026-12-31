@@ -1,0 +1,10 @@
+.DS_Store
+# Rust
+target/
+# Swift
+.build/
+.swiftpm/
+# Packaged app
+dist/
+# Recorded touches are private and stay on the machine that made them
+recordings/
