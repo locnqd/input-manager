@@ -3,7 +3,7 @@ import Synchronization
 
 /// A module whose touches come from a file or a test.
 public final class PlayedTouches: Module {
-  public let id = "played"
+  public let id: String
   public let title = "Played touches"
 
   /// The other end of the module, for the one who plays.
@@ -29,10 +29,13 @@ public final class PlayedTouches: Module {
   private let needs: ScrollNeeds
   private let opening: @Sendable () -> Void
 
+  /// Under the id of a real module, it stands in for that one.
   /// `opening` runs before the module listens, as if the device were slow.
   public init(
-    player: Player, needs: ScrollNeeds = [], opening: @escaping @Sendable () -> Void = {}
+    id: String = "played", player: Player, needs: ScrollNeeds = [],
+    opening: @escaping @Sendable () -> Void = {}
   ) {
+    self.id = id
     self.player = player
     self.needs = needs
     self.opening = opening

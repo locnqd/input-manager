@@ -73,14 +73,21 @@ let package = Package(
     .testTarget(name: "ActionsTests", dependencies: ["Actions", "InputCore"]),
     .testTarget(
       name: "TrackpadModuleTests",
-      dependencies: ["TrackpadModule", "DeveloperKit", "Host", "InputCore"]),
+      dependencies: [
+        "TrackpadModule", "DeveloperKit", "Host", "InputCore", "Actions", "SettingsStorage",
+      ]),
+    .testTarget(
+      name: "OldAppTests", dependencies: ["OldApp", "TrackpadModule", "InputCore", "Actions"]),
     .testTarget(name: "MouseModuleTests", dependencies: ["MouseModule", "Host"]),
     .testTarget(
       name: "ScrollGateTests",
       dependencies: ["ScrollGate", "MouseModule", "DeveloperKit", "Host", "Actions", "InputCore"]),
     .testTarget(
       name: "AppTests",
-      dependencies: ["InputManager", "DeveloperKit", "Host", "InputCore", "ScrollGate"]),
+      dependencies: [
+        "InputManager", "ModuleKit", "TrackpadModule", "MouseModule", "OldApp", "SettingsStorage",
+        "DeveloperKit", "Host", "InputCore", "Actions", "ScrollGate",
+      ]),
     .testTarget(
       name: "UnattendedRunTests",
       dependencies: ["unattended-run", "DeveloperKit", "ScrollGate", "Actions", "InputCore"]),
