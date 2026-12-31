@@ -21,6 +21,10 @@ nothing_runs() {
 }
 nothing_runs
 
+# A second run would build into the same folder while this one copies from it.
+exec 8< scripts
+lockf -s -t 0 8 || stop "another run is going on."
+
 scripts/package-app.sh
 scripts/package-app.sh --unattended-run
 nothing_runs

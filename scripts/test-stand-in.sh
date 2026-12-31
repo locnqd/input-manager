@@ -48,6 +48,7 @@ for breaks in App.app Tool.app "$installed"; do
       fail "a bad copy of $breaks went unnoticed ($how)"
     [ ! -e ran ] || fail "the command ran after a bad copy of $breaks ($how)"
     expect old "a bad copy of $breaks ($how)"
+    [ -z "$(ls -A kept 2> /dev/null)" ] || fail "a bad copy of $breaks was kept ($how)"
   done
 done
 
@@ -80,6 +81,11 @@ expect new "after a run that was killed"
 stand_in sh -c 'kill -KILL $PPID' > /dev/null 2>&1 || true
 stand_in true > /dev/null || fail "after a run that was killed no other one works"
 expect new "a whole run after one that was killed"
+
+# Within the same second, too, each run keeps its own copy.
+install_old
+for run in 1 2 3; do stand_in true > /dev/null || fail "run $run right after another one"; done
+[ "$(cat kept/*/Some.app/who | sort | tr '\n' ' ')" = "new new old " ] || fail "a kept copy is gone"
 
 rm -r "$installed"
 stand_in true
