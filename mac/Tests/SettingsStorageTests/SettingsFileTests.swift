@@ -177,6 +177,37 @@ final class SettingsFileTests {
     #expect(names.count == 2)
   }
 
+  /// Another program took the file away, or made it unreadable, just before.
+  @Test(arguments: [false, true])
+  func aCopyThatFailsLeavesAnEarlierOne(isThere: Bool) throws {
+    try put("new")
+    if isThere { chmod(file.url.path, 0) } else { unlink(file.url.path) }
+    let earlier = folder.appending(path: "settings 2027-01-31 18.05.09.json")
+    try Data("old".utf8).write(to: earlier)
+    #expect(!SettingsFile.copy(file.url.path, to: earlier.path))
+    #expect(try String(contentsOf: earlier, encoding: .utf8) == "old")
+  }
+
+  @Test func aRuleAgainstDeletingLeavesNoCopies() throws {
+    try put(#"{"a": "bad"}"#)
+    let rule = "!#acl 1\ngroup:ABCDEFAB-CDEF-ABCD-EFAB-CDEF0000000C:everyone:12:deny:delete\n"
+    let rules = try #require(acl_from_text(rule))
+    let none = try #require(acl_init(0))
+    defer {
+      for name in names { acl_set_file(folder.appending(path: name).path, ACL_TYPE_EXTENDED, none) }
+      acl_free(UnsafeMutableRawPointer(rules))
+      acl_free(UnsafeMutableRawPointer(none))
+    }
+    try #require(acl_set_file(file.url.path, ACL_TYPE_EXTENDED, rules) == 0)
+    var keeper = keeper()
+    let unusable = { (_: SettingsSection) in ["a"] }
+    for value in 1...3 {
+      keeper.change(unusable: unusable) { $0.set("a", to: Double(value)) }
+      #expect(keeper.trouble == .cannotSave("Permission denied"))
+      #expect(names == ["settings.json"])
+    }
+  }
+
   @Test func aReadOnlyFileThatIsDamagedStaysToo() throws {
     try put("{")
     chmod(file.url.path, 0o400)

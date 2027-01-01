@@ -100,16 +100,22 @@ public struct SettingsFile: Sendable {
     }
   }
 
-  /// Leaves nothing half behind, and takes no lock over.
-  private static func copy(_ old: String, to new: String) -> Bool {
-    if copyfile(old, new, nil, copyfile_flags_t(COPYFILE_ALL | COPYFILE_EXCL)) == 0 {
-      chflags(new, 0)
-      return true
-    }
+  /// Leaves nothing half behind, and removes only what it made itself. Takes
+  /// over no lock and no access rules: they could forbid to remove the copy.
+  static func copy(_ old: String, to new: String) -> Bool {
+    let source = open(old, O_RDONLY | O_NONBLOCK | O_CLOEXEC)
+    guard source >= 0 else { return false }
+    defer { close(source) }
+    let file = open(new, O_WRONLY | O_CREAT | O_EXCL | O_CLOEXEC, 0o600)
+    guard file >= 0 else { return false }
+    defer { close(file) }
+    let parts = copyfile_flags_t(COPYFILE_STAT | COPYFILE_XATTR | COPYFILE_DATA)
+    let isWhole = fcopyfile(source, file, nil, parts) == 0
     let reason = errno
-    if reason != EEXIST { unlink(new) }
+    fchflags(file, 0)
+    if !isWhole { unlink(new) }
     errno = reason
-    return false
+    return isWhole
   }
 
   /// Gives the file a dated name and returns it, such as
