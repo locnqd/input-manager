@@ -59,7 +59,8 @@ Task {
   }
 }
 // macOS refuses to say where the focus is on the whole screen until this process
-// is an app. Without a Dock icon it does not come to the front.
+// is an app. It stays in the background all the same, because it opens no window
+// and never activates itself.
 NSApplication.shared.setActivationPolicy(.accessory)
 NSApplication.shared.finishLaunching()
 // macOS only tells which app is in front while the main thread listens.

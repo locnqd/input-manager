@@ -66,8 +66,7 @@ struct TestWindow: Sendable {
       let window = Self.element(
         kAXFocusedWindowAttribute, of: AXUIElementCreateApplication(app.processIdentifier))
     else { return nil }
-    let areas = (Self.value(kAXChildrenAttribute, of: window) as? [AXUIElement] ?? [])
-      .flatMap { Self.value(kAXChildrenAttribute, of: $0) as? [AXUIElement] ?? [] }
+    let areas = Self.children(of: window).flatMap(Self.children)
     let texts = areas.filter { Self.value(kAXRoleAttribute, of: $0) as? String == "AXTextArea" }
     return texts.first.flatMap { Self.value(kAXValueAttribute, of: $0) as? String }
   }
@@ -109,13 +108,49 @@ struct TestWindow: Sendable {
 
   /// Quits TextEdit if the test window is its only one, and deletes the file.
   func close() {
-    if let app = Self.running, isOnlyTestFile(Self.openDocuments(of: app)) {
-      app.terminate()
-      // It writes the file once more on its way out.
-      let deadline = Date.now + 5
-      while !app.isTerminated, Date.now < deadline { Thread.sleep(forTimeInterval: 0.05) }
+    if let app = Self.running {
+      if isOnlyTestFile(Self.openDocuments(of: app)) {
+        // Or TextEdit may ask whether to keep the changes, and stay.
+        save(in: app)
+        // Somebody may have opened a document meanwhile.
+        if isOnlyTestFile(Self.openDocuments(of: app)) { app.terminate() }
+        // It writes the file once more on its way out.
+        Self.wait(atMostS: 4) { app.isTerminated }
+      }
+      if !app.isTerminated { print("TextEdit is still open. Please close the test window.") }
     }
     try? FileManager.default.removeItem(at: file)
+  }
+
+  private func save(in app: NSRunningApplication) {
+    guard let text, text != saved, let save = Self.saveItem(of: app) else { return }
+    AXUIElementPerformAction(save, kAXPressAction as CFString)
+    Self.wait(atMostS: 2) { text == saved }
+  }
+
+  private var saved: String? { try? String(contentsOf: file, encoding: .utf8) }
+
+  private static func wait(atMostS seconds: Double, until isDone: () -> Bool) {
+    let deadline = Date.now + seconds
+    while !isDone(), Date.now < deadline { Thread.sleep(forTimeInterval: 0.05) }
+  }
+
+  /// "Save" in the menus, whatever the language calls it.
+  private static func saveItem(of app: NSRunningApplication) -> AXUIElement? {
+    let bar = element(kAXMenuBarAttribute, of: AXUIElementCreateApplication(app.processIdentifier))
+    let items = bar.map { children(of: $0).flatMap(children).flatMap(children) } ?? []
+    return items.first {
+      isSave(
+        key: value(kAXMenuItemCmdCharAttribute, of: $0) as? String,
+        modifiers: value(kAXMenuItemCmdModifiersAttribute, of: $0) as? Int)
+    }
+  }
+
+  /// Zero stands for ⌘ alone. With others, S saves under another name.
+  static func isSave(key: String?, modifiers: Int?) -> Bool { key == "S" && modifiers == 0 }
+
+  private static func children(of element: AXUIElement) -> [AXUIElement] {
+    value(kAXChildrenAttribute, of: element) as? [AXUIElement] ?? []
   }
 
   /// One entry for each window, nil if it shows no file. Any other window may
