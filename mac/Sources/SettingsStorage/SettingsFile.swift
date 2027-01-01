@@ -85,20 +85,31 @@ public struct SettingsFile: Sendable {
     unlink(unfinished)
     let file = open(unfinished, O_WRONLY | O_CREAT | O_EXCL | O_NOFOLLOW, 0o600)
     try ask(file >= 0)
+    var copy: String?
     do {
       defer { close(file) }
       try fill(file, with: data)
-      if keepsCopy {
-        _ = try giveDatedName(to: target) {
-          copyfile($0, $1, nil, copyfile_flags_t(COPYFILE_ALL | COPYFILE_EXCL)) == 0
-        }
-      }
+      if keepsCopy { copy = try giveDatedName(to: target, Self.copy) }
       try ask(rename(unfinished, target.path) == 0)
       return data
     } catch {
       unlink(unfinished)
+      // Or each try would leave one more.
+      if let copy { unlink(folder.appending(path: copy).path) }
       throw error
     }
+  }
+
+  /// Leaves nothing half behind, and takes no lock over.
+  private static func copy(_ old: String, to new: String) -> Bool {
+    if copyfile(old, new, nil, copyfile_flags_t(COPYFILE_ALL | COPYFILE_EXCL)) == 0 {
+      chflags(new, 0)
+      return true
+    }
+    let reason = errno
+    if reason != EEXIST { unlink(new) }
+    errno = reason
+    return false
   }
 
   /// Gives the file a dated name and returns it, such as
@@ -111,11 +122,11 @@ public struct SettingsFile: Sendable {
     }
   }
 
-  /// Another file could take its place all the same, but whoever made it
-  /// read-only wants to keep it.
+  /// Another file could take the place of a read-only one all the same, but
+  /// whoever made it so wants to keep it. macOS says EPERM of a locked one.
   func askWhetherReadOnly() throws(Problem) {
-    if access(url.path, W_OK) != 0, errno == EACCES {
-      throw Problem(message: "“settings.json” is read-only")
+    if access(url.path, W_OK) != 0, errno == EACCES || errno == EPERM {
+      throw Problem(message: "“settings.json” is read-only or locked")
     }
   }
 

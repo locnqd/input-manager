@@ -133,7 +133,7 @@ final class SettingsFileTests {
     #expect(keeper.trouble == nil)
     for _ in 1...2 {
       keeper.change(to: section("a", 1))
-      #expect(keeper.trouble == .cannotSave("“settings.json” is read-only"))
+      #expect(keeper.trouble == .cannotSave("“settings.json” is read-only or locked"))
       #expect(keeper.settings.number("a") == 1)
       keeper.saveAnyway()
     }
@@ -147,14 +147,45 @@ final class SettingsFileTests {
     #expect(self.keeper().settings.number("a") == 1)
   }
 
+  /// Locked before the app looks, or so late that only the last step fails. That
+  /// stands for every other reason.
+  @Test(arguments: [false, true])
+  func aSaveThatFailsAgainAndAgainLeavesNoCopies(isLate: Bool) throws {
+    let old = #"{"a": "bad"}"#
+    try put(old)
+    let path = file.url.path
+    defer { chflags(path, 0) }
+    if isLate { file.makeSure = { _ in chflags(path, UInt32(UF_IMMUTABLE)) == 0 } }
+    var keeper = keeper()
+    let unusable = { (section: SettingsSection) in section.text("a") == nil ? [] : ["a"] }
+    for value in 1...3 {
+      chflags(path, isLate ? 0 : UInt32(UF_IMMUTABLE))
+      keeper.change(unusable: unusable) { $0.set("a", to: Double(value)) }
+      let reason =
+        isLate ? "Operation not permitted" : "“settings.json” is read-only or locked"
+      #expect(keeper.trouble == .cannotSave(reason))
+      #expect(names == ["settings.json"])
+    }
+    #expect(text == old)
+    if isLate { return }
+
+    chflags(path, 0)
+    keeper.saveAnyway()
+    #expect(keeper.trouble == nil)
+    let kept = try #require(names.first { $0 != "settings.json" })
+    #expect(try String(contentsOf: folder.appending(path: kept), encoding: .utf8) == old)
+    #expect(names.count == 2)
+  }
+
   @Test func aReadOnlyFileThatIsDamagedStaysToo() throws {
     try put("{")
     chmod(file.url.path, 0o400)
-    let keeper = keeper()
-    guard case .cannotRead = keeper.trouble else {
-      Issue.record("not left alone")
-      return
-    }
+    var keeper = keeper()
+    let reason = "It is damaged and cannot be put aside: “settings.json” is read-only or locked"
+    #expect(keeper.trouble == .cannotRead(reason))
+    keeper.look()
+    #expect(keeper.trouble == .cannotRead(reason), "nobody changed it since")
+    keeper.change(to: section("a", 1))
     #expect(text == "{" && names == ["settings.json"])
   }
 

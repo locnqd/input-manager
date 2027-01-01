@@ -26,7 +26,7 @@ public struct SettingsKeeper: Sendable {
   public private(set) var trouble: Trouble?
   public let file: SettingsFile
   /// What the file held when it was last read or written. Nil if it held
-  /// nothing that the app could use.
+  /// nothing that the app could use, unless `trouble` says why already.
   private var known: Data?
   /// The next save writes over something that the app could not use.
   private var owesCopy = false
@@ -51,6 +51,7 @@ public struct SettingsKeeper: Sendable {
         start = .afterBrokenFile(keptAs: try file.keepAside())
         save()
       } catch {
+        known = data
         trouble = .cannotRead("It is damaged and cannot be put aside: \(error.message)")
       }
     case .newer:
