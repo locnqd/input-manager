@@ -19,23 +19,39 @@ let package = Package(
     .target(name: "Host", dependencies: ["InputCore"]),
     .target(
       name: "TrackpadModule", dependencies: ["Host", "InputCore"], path: "Sources/Modules/Trackpad"),
+    .target(name: "MouseModule", dependencies: ["Host"], path: "Sources/Modules/Mouse"),
+    // The one place that scroll events go through.
+    .target(name: "ScrollGate", dependencies: ["Host", "InputCore"]),
     // Keys, clicks, clipboard, links.
     .target(name: "Actions", dependencies: ["InputCore"]),
     // The menu bar app. The only place that puts the parts together.
     .executableTarget(
-      name: "InputManager", dependencies: ["Host", "TrackpadModule", "Actions", "InputCore"],
+      name: "InputManager",
+      dependencies: [
+        "Host", "TrackpadModule", "MouseModule", "ScrollGate", "Actions", "InputCore",
+      ],
       path: "Sources/App"),
 
     // For developers only. The app never contains any of it.
     .target(
-      name: "DeveloperKit", dependencies: ["Host", "TrackpadModule", "InputCore"],
+      name: "DeveloperKit",
+      dependencies: [
+        "Host", "TrackpadModule", "MouseModule", "ScrollGate", "Actions", "InputCore",
+      ],
       path: "Developer/Kit"),
     .executableTarget(
       name: "list-actions-through-host", dependencies: ["DeveloperKit", "Host", "InputCore"],
       path: "Developer/ListActions"),
     .executableTarget(
+      name: "measure-scrolling",
+      dependencies: ["DeveloperKit", "Host", "ScrollGate", "Actions", "InputCore"],
+      path: "Developer/MeasureScrolling"),
+    .executableTarget(
       name: "unattended-run",
-      dependencies: ["DeveloperKit", "Host", "TrackpadModule", "Actions", "InputCore"],
+      dependencies: [
+        "DeveloperKit", "Host", "TrackpadModule", "MouseModule", "ScrollGate", "Actions",
+        "InputCore",
+      ],
       path: "Developer/UnattendedRun", exclude: ["touches.jsonl"]),
 
     .testTarget(name: "InputCoreTests", dependencies: ["InputCore"]),
@@ -44,9 +60,15 @@ let package = Package(
     .testTarget(
       name: "TrackpadModuleTests",
       dependencies: ["TrackpadModule", "DeveloperKit", "Host", "InputCore"]),
-    .testTarget(name: "AppTests", dependencies: ["InputManager", "Host"]),
+    .testTarget(name: "MouseModuleTests", dependencies: ["MouseModule", "Host"]),
+    .testTarget(
+      name: "ScrollGateTests",
+      dependencies: ["ScrollGate", "MouseModule", "DeveloperKit", "Host", "Actions", "InputCore"]),
+    .testTarget(
+      name: "AppTests",
+      dependencies: ["InputManager", "DeveloperKit", "Host", "InputCore", "ScrollGate"]),
     .testTarget(
       name: "UnattendedRunTests",
-      dependencies: ["unattended-run", "DeveloperKit", "Actions", "InputCore"]),
+      dependencies: ["unattended-run", "DeveloperKit", "ScrollGate", "Actions", "InputCore"]),
   ]
 )

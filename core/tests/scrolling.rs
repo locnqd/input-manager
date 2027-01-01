@@ -10,11 +10,19 @@ fn blocks(settings: Settings, touch: &Touch) -> Vec<(f64, ScrollBlock)> {
     let mut player = Player::new(settings);
     player.play(1000.0, touch);
     player.wait_until(60_000.0);
-    let block = |(at, command): &(f64, Command)| match command {
-        Command::BlockScroll(block) => Some((at - 1000.0, *block)),
+    let mut changes: Vec<(f64, ScrollBlock)> = said(&player)
+        .map(|(at, block, _)| (at - 1000.0, block))
+        .collect();
+    changes.dedup_by_key(|(_, block)| *block);
+    changes
+}
+
+/// Each time the core said what to block: when, what, and until when at most.
+fn said(player: &Player) -> impl Iterator<Item = (f64, ScrollBlock, f64)> + '_ {
+    player.log.iter().filter_map(|(at, command)| match command {
+        Command::BlockScroll { block, at_most_ms } => Some((*at, *block, at + at_most_ms)),
         _ => None,
-    };
-    player.log.iter().filter_map(block).collect()
+    })
 }
 
 #[test]
@@ -92,4 +100,32 @@ fn no_setting_blocks_scrolling_for_ever() {
         player.wait_until(1256.0 + 5000.0);
         assert_eq!(player.blocked(), ScrollBlock::Nothing, "{wrong}, swipe");
     }
+}
+
+/// So whoever obeys the end times alone, because the core is not asked any
+/// more, frees scrolling no later than the core would.
+#[test]
+fn every_block_says_when_it_ends_at_the_latest() {
+    // Four fingers rest for three seconds, longer than any end time.
+    let mut player = Player::new(Settings::default());
+    for i in 0..375 {
+        player.rest(1000.0 + f64::from(i) * STEP, 4);
+    }
+    for (at, block, until) in said(&player) {
+        assert_eq!((block, until), (ScrollBlock::Everything, at + 1000.0));
+    }
+    assert_eq!(said(&player).count(), 375, "each report says it anew");
+
+    // What rolls on ends 2 seconds after the last report with four fingers.
+    let mut player = Player::new(Settings::default());
+    player.play(1000.0, &up(4));
+    let last = said(&player).last();
+    assert_eq!(last, Some((1256.0, ScrollBlock::Momentum, 3248.0)));
+
+    // Two fingers: after the opening.
+    let mut player = Player::new(Settings::default());
+    player.rest(1000.0, 2);
+    player.rest(1008.0, 2);
+    let expected = [(1000.0, ScrollBlock::Everything, 1030.0)];
+    assert_eq!(said(&player).collect::<Vec<_>>(), expected);
 }

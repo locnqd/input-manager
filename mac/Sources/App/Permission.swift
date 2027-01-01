@@ -10,20 +10,29 @@ final class Permission {
 
   private(set) var isGranted = false
   var changed: () -> Void = {}
+  private let everyS: Double
+  private let isTrusted: () -> Bool
   private var timer: Timer?
 
-  /// macOS does not tell when the user grants it, so the app looks again every
-  /// 5 seconds, but only as long as it is missing.
+  init(everyS: Double = 3, isTrusted: @escaping () -> Bool = { AXIsProcessTrusted() }) {
+    self.everyS = everyS
+    self.isTrusted = isTrusted
+  }
+
+  /// macOS does not tell when the user grants it or takes it away, so the app
+  /// goes on looking. Without the permission, the scroll gate could hold up all
+  /// scrolling of the Mac.
   func check() {
-    let granted = AXIsProcessTrusted()
-    if granted {
-      timer?.invalidate()
-      timer = nil
-    } else if timer == nil {
-      timer = Timer.scheduledTimer(withTimeInterval: 5, repeats: true) { [weak self] _ in
+    if timer == nil {
+      let timer = Timer.scheduledTimer(withTimeInterval: everyS, repeats: true) {
+        [weak self] _ in
         MainActor.assumeIsolated { self?.check() }
       }
+      // Lets macOS do it together with other work, which saves energy.
+      timer.tolerance = everyS / 3
+      self.timer = timer
     }
+    let granted = isTrusted()
     guard granted != isGranted else { return }
     isGranted = granted
     changed()

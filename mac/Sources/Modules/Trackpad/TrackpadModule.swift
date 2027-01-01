@@ -16,8 +16,15 @@ public final class TrackpadModule: Module {
 
   private let source: any TouchSource
   private let clock: any HostClock
+  private let holdsBackScrolling: Bool
 
-  public init(source: any TouchSource = MultitouchSource(), clock: any HostClock = SystemClock()) {
+  /// `holdsBackScrolling` says whether a swipe may keep the page from
+  /// scrolling, which is a setting.
+  public init(
+    source: any TouchSource = MultitouchSource(), clock: any HostClock = SystemClock(),
+    holdsBackScrolling: Bool = true
+  ) {
+    self.holdsBackScrolling = holdsBackScrolling
     self.source = source
     self.clock = clock
   }
@@ -33,6 +40,7 @@ public final class TrackpadModule: Module {
       }
       send(.touch(touch))
     }
+    if holdsBackScrolling { send(.scrolling(.heldBack)) }
   }
 
   public func stop() {

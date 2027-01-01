@@ -14,6 +14,18 @@ struct TestWindow: Sendable {
     Self.obstacle(on: Self.screenObstacle, in: windowObstacle)
   }
 
+  /// The same for scrolling, which goes to the window under the pointer.
+  func obstacleToScrolling() -> String? {
+    Self.obstacle(on: Self.screenObstacle) { windowObstacle() ?? Self.pointerObstacle() }
+  }
+
+  private static func pointerObstacle() -> String? {
+    let desktop = MacDesktop()
+    // It only answers for the app in front, which is TextEdit by now.
+    return desktop.frontApp(at: desktop.pointer) == nil
+      ? "the pointer is not on the test window" : nil
+  }
+
   /// Asking TextEdit takes time, and the screen can be locked meanwhile. So the
   /// screen has the last word.
   static func obstacle(on screen: () -> String?, in window: () -> String?) -> String? {
@@ -58,6 +70,23 @@ struct TestWindow: Sendable {
       .flatMap { Self.value(kAXChildrenAttribute, of: $0) as? [AXUIElement] ?? [] }
     let texts = areas.filter { Self.value(kAXRoleAttribute, of: $0) as? String == "AXTextArea" }
     return texts.first.flatMap { Self.value(kAXValueAttribute, of: $0) as? String }
+  }
+
+  /// The middle of the window on the screen.
+  var middle: CGPoint? {
+    guard let app = Self.running,
+      let window = Self.element(
+        kAXFocusedWindowAttribute, of: AXUIElementCreateApplication(app.processIdentifier)),
+      let corner = Self.value(kAXPositionAttribute, of: window),
+      let extent = Self.value(kAXSizeAttribute, of: window),
+      CFGetTypeID(corner) == AXValueGetTypeID(), CFGetTypeID(extent) == AXValueGetTypeID()
+    else { return nil }
+    var origin = CGPoint.zero
+    var size = CGSize.zero
+    guard AXValueGetValue(corner as! AXValue, .cgPoint, &origin),
+      AXValueGetValue(extent as! AXValue, .cgSize, &size)
+    else { return nil }
+    return CGPoint(x: origin.x + size.width / 2, y: origin.y + size.height / 2)
   }
 
   static var running: NSRunningApplication? {

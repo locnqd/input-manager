@@ -39,6 +39,23 @@ struct MenuContentTests {
     #expect(!menu.isActive)
   }
 
+  @Test func scrollingThatIsLeftAloneIsExplained() {
+    let menu = MenuContent(
+      isEnabled: true, hasPermission: true, modules: [trackpad],
+      scrollProblem: ModuleProblem("macOS stopped it"))
+    #expect(menu.lines.contains(.text("macOS stopped it.")))
+    #expect(menu.lines.contains(.text("Turn Enabled off and on to try again.")))
+    #expect(menu.isActive, "the gestures go on")
+  }
+
+  /// The advice to turn Enabled off and on would be wrong then.
+  @Test func withoutThePermissionOnlyThatIsExplained() {
+    let problem = ModuleProblem("macOS no longer lets Input Manager change scrolling")
+    let menu = MenuContent(
+      isEnabled: true, hasPermission: false, modules: [trackpad], scrollProblem: problem)
+    #expect(menu == MenuContent(isEnabled: true, hasPermission: false, modules: [trackpad]))
+  }
+
   @Test func aSearchThatMayNotReadTheClipboardLeadsToTheWayOut() {
     let menu = MenuContent(
       isEnabled: true, hasPermission: true, searchProblem: .clipboardNotAllowed,

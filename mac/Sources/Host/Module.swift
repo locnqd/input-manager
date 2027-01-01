@@ -11,14 +11,28 @@ public protocol Module: AnyObject {
   /// Opens what the module needs. `send` may be called from any thread.
   func start(sending send: @escaping @Sendable (ModuleEvent) -> Void) throws(ModuleProblem)
 
-  /// Closes everything again. A module that is off holds no device, no event
-  /// tap and no timer.
+  /// Closes everything again. A module that is off holds no device and no
+  /// timer.
   func stop()
 }
 
 /// What a module tells the Host.
 public enum ModuleEvent: Sendable {
   case touch(TouchReport)
+  /// Replaces what the module said before. When it stops, it needs nothing.
+  case scrolling(ScrollNeeds)
+}
+
+/// What a module needs to be done with scrolling. Who does it is not its
+/// business.
+public struct ScrollNeeds: OptionSet, Sendable {
+  public let rawValue: Int
+  public init(rawValue: Int) { self.rawValue = rawValue }
+
+  /// The core may ask to hold back scrolling while the module's fingers swipe.
+  public static let heldBack = ScrollNeeds(rawValue: 1)
+  /// The wheel of a mouse has to scroll the other way round.
+  public static let turnedWheel = ScrollNeeds(rawValue: 2)
 }
 
 /// A trackpad reported its fingers.

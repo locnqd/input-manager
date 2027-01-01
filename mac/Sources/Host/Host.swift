@@ -3,7 +3,7 @@ import InputCore
 
 /// Stands between the modules, the Rust core and the actions:
 ///
-///     module -> Host -> core -> Host -> action queue
+///     module -> Host -> core -> Host -> action queue or scroll gate
 ///
 /// Everything here runs on one queue, one step after the other. So the core
 /// sees the events in their order, and nothing needs a lock.
@@ -19,6 +19,7 @@ public actor Host {
     var isOn = true
     var isRunning = false
     var problem: ModuleProblem?
+    var scrollNeeds: ScrollNeeds = []
     /// It could not start, which may be over soon: a trackpad comes back.
     var isTriedAgain = false
     /// Counts the starts, so that a late event of an earlier run is noticed.
@@ -35,6 +36,7 @@ public actor Host {
   private var makeCore: @Sendable () throws -> any Recognizer
   private let runAction: @Sendable (Action, Gesture, _ dueAtMs: Double) -> Void
   private let dropActions: @Sendable () -> Void
+  private let scrollGate: (any ScrollGating)?
   private let statusChanged: @Sendable (HostStatus) -> Void
   private let log: @Sendable (String) -> Void
 
@@ -53,8 +55,12 @@ public actor Host {
 
   var hasCore: Bool { core != nil }
 
-  /// What the scroll gate has to hold back.
+  /// What the scroll gate was last told to hold back.
   private(set) var scrollBlock = ScrollBlock.nothing
+  /// Counts the openings of the gate, so that late news is noticed.
+  private var gateOpening = 0
+  private var isGateOpen = false
+  private var scrollProblem: ModuleProblem?
 
   /// `runAction` gets the time at which the action was due, by `clock`. It lies
   /// in the past if something held up the Host. `dropActions` is called when a
@@ -64,6 +70,7 @@ public actor Host {
     makeCore: @escaping @Sendable () throws -> any Recognizer,
     runAction: @escaping @Sendable (Action, Gesture, _ dueAtMs: Double) -> Void,
     dropActions: @escaping @Sendable () -> Void = {},
+    scrollGate: (any ScrollGating)? = nil,
     statusChanged: @escaping @Sendable (HostStatus) -> Void = { _ in },
     log: @escaping @Sendable (String) -> Void = { _ in }
   ) {
@@ -71,6 +78,7 @@ public actor Host {
     self.makeCore = makeCore
     self.runAction = runAction
     self.dropActions = dropActions
+    self.scrollGate = scrollGate
     self.statusChanged = statusChanged
     self.log = log
   }
@@ -79,24 +87,26 @@ public actor Host {
 // MARK: - Switching on and off
 
 extension Host {
-  /// Adds a module. It starts as soon as the Host is enabled.
-  public func register(_ module: sending any Module) {
-    slots.append(Slot(module: module))
+  /// Adds a module. If it is on, it starts as soon as the Host is enabled.
+  public func register(_ module: sending any Module, isOn: Bool = true) {
+    slots.append(Slot(module: module, isOn: isOn))
     update()
   }
 
   public func setEnabled(_ enabled: Bool) {
+    if enabled != isEnabled { scrollProblem = nil }
     isEnabled = enabled
     update()
   }
 
-  /// Switching a module on again also clears its problem.
+  /// Switching a module on again also clears its problem and that of scrolling.
   public func setModule(_ id: String, isOn: Bool) {
     guard let index = slots.firstIndex(where: { $0.module.id == id }) else { return }
     slots[index].isOn = isOn
     slots[index].problem = nil
     slots[index].isTriedAgain = false
     slots[index].faultsAtMs = []
+    scrollProblem = nil
     update()
   }
 
@@ -136,7 +146,8 @@ extension Host {
     queue.sync {}
   }
 
-  /// Starts and stops modules until they are as they should be.
+  /// Starts and stops modules, and the scroll gate with them, until all is as
+  /// it should be.
   private func update() {
     for index in slots.indices {
       let slot = slots[index]
@@ -144,11 +155,13 @@ extension Host {
       if shouldRun && !slot.isRunning { start(index) }
       if !shouldRun && slot.isRunning { stop(index) }
     }
+    updateGate()
     let modules = slots.map {
       HostStatus.Module(
         id: $0.module.id, title: $0.module.title, isOn: $0.isOn, problem: $0.problem)
     }
-    let status = HostStatus(isEnabled: isEnabled, modules: modules)
+    let status = HostStatus(
+      isEnabled: isEnabled, modules: modules, scrollProblem: scrollProblem)
     if status != lastStatus { statusChanged(status) }
     lastStatus = status
     planSecondTry()
@@ -193,6 +206,7 @@ extension Host {
     guard slots[index].isRunning else { return }
     slots[index].module.stop()
     slots[index].isRunning = false
+    slots[index].scrollNeeds = []
     // The core may be in the middle of a gesture whose end never comes.
     forget()
     log("\(slots[index].module.id): off")
@@ -202,6 +216,55 @@ extension Host {
     slots[index].problem = ModuleProblem(message)
     log("\(slots[index].module.id): \(message)")
     update()
+  }
+}
+
+// MARK: - The scroll gate
+
+extension Host {
+  /// Open only while a module needs it.
+  private func updateGate() {
+    guard let scrollGate else { return }
+    let needs = slots.reduce(into: ScrollNeeds()) { $0.formUnion($1.scrollNeeds) }
+    scrollGate.turnWheel(needs.contains(.turnedWheel))
+    let shouldBeOpen = !needs.isEmpty && scrollProblem == nil
+    guard shouldBeOpen != isGateOpen else { return }
+    if shouldBeOpen {
+      openGate(scrollGate)
+    } else {
+      scrollGate.close()
+      isGateOpen = false
+      log("scrolling: untouched")
+    }
+  }
+
+  private func openGate(_ scrollGate: any ScrollGating) {
+    gateOpening += 1
+    let opening = gateOpening
+    do {
+      // The news comes from the thread that all scrolling waits for.
+      try scrollGate.open { [weak self] news in
+        guard let self else { return }
+        queue.async { self.assumeIsolated { $0.hear(news, ofOpening: opening) } }
+      }
+      isGateOpen = true
+      log("scrolling: goes through the app")
+    } catch {
+      scrollProblem = error
+      log("scrolling: \(error.message)")
+    }
+  }
+
+  private func hear(_ news: ScrollGateNews, ofOpening opening: Int) {
+    guard isGateOpen, opening == gateOpening else { return }
+    switch news {
+    case .switchedOnAgain(let count):
+      log("scrolling: macOS had switched it off, \(count) times lately")
+    case .gaveUp(let problem):
+      scrollProblem = problem
+      log("scrolling: \(problem.message)")
+      update()
+    }
   }
 }
 
@@ -229,6 +292,9 @@ extension Host {
           atMs: report.atMs, device: report.device, fingers: report.fingers,
           points: report.points)
       }
+    case .scrolling(let needs):
+      slots[index].scrollNeeds = needs
+      update()
     }
   }
 
@@ -272,8 +338,9 @@ extension Host {
     case .run(let action, let gesture):
       log("\(gesture) -> \(action.name ?? "unknown")")
       runAction(action, gesture, atMs)
-    case .blockScroll(let block):
+    case .blockScroll(let block, let atMostMs):
       scrollBlock = block
+      scrollGate?.hold(block, untilMs: atMs + atMostMs)
     case .wake(let afterMs):
       setTimer(toMs: atMs + afterMs)
     case .touchDataUnusable:
@@ -314,6 +381,7 @@ extension Host {
   /// free, no timer runs, and the next core waits for a new touch.
   private func dropCore() {
     scrollBlock = .nothing
+    scrollGate?.hold(.nothing, untilMs: 0)
     core = nil
     touches.leaveOutAll()
     wakeAtMs = nil

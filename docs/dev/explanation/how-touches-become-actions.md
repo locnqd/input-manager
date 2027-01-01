@@ -9,7 +9,7 @@ A trackpad sends a **report** about every 8 ms while it is touched: how many fin
 | Command | Meaning |
 |---|---|
 | Run action X | A gesture is certain. Do what it is set to do |
-| Block scrolling: nothing, momentum or everything | A swipe must not also scroll the page. "Momentum" is the scrolling that rolls on after the fingers left |
+| Block scrolling: nothing, momentum or everything, for at most N ms | A swipe must not also scroll the page. "Momentum" is the scrolling that rolls on after the fingers left. While fingers hold the block, each report says it anew |
 | Wake me after N ms | Something is due then, even if no finger moves |
 | Touch data is not usable | Too many reports could not be true |
 
@@ -42,9 +42,9 @@ Here is one tap with four fingers, set to paste, with a double tap set too. Time
 
 | Time | What happens | What the core says |
 |---|---|---|
-| 0 | Four fingers land | Block all scrolling. Wake me (for its own checks) |
+| 0 | Four fingers land | Block all scrolling, for at most a second. Wake me (for its own checks) |
 | 64 | The first finger lifts after 64 ms, without moving | Nothing: a tap, but it waits for the last finger |
-| 80 | The last finger lifts | Wake me after 350 ms. Block only momentum |
+| 80 | The last finger lifts | Wake me after 350 ms. Block only momentum, for at most 2 seconds |
 | 430 | Nothing else came | Run "paste" |
 
 A second tap whose last finger lifts at 300 would make it a double tap instead, and "paste" would never run.

@@ -12,7 +12,9 @@ One page does one of these jobs. Name it after what the reader looks for, in sma
 ## Pages
 - [How touches become actions](explanation/how-touches-become-actions.md): the core, step by step
 - [How the app fits together](explanation/how-the-app-fits-together.md): from the trackpad to the key, with times
+- [How scrolling is held back](explanation/how-scrolling-is-held-back.md): the way of a scroll event, with times
 - [Quirks](reference/quirks.md): behaviour that may surprise, and where it differs from MacGesture 4.5.3
 - [Compare recordings](how-to/compare-recordings.md): check a change against recorded touches
-- [Run unattended](how-to/run-unattended.md): try the app with real keys and made-up touches
+- [Measure scrolling](how-to/measure-scrolling.md): check that scrolling does not wait for the app
+- [Run unattended](how-to/run-unattended.md): try the app with real keys and real scrolling, but made-up touches
 - [Release a new version](releasing.md)

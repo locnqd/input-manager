@@ -13,6 +13,7 @@ Run them in the top folder.
 | Check the core | `cargo clippy --manifest-path core/Cargo.toml --all-targets -- --deny warnings` |
 | Build the core, then build and test the Swift side | `scripts/test-mac.sh` |
 | Build the app | `scripts/package-app.sh` |
+| Measure how long scrolling is held up | `scripts/measure-scrolling.sh` |
 | Test the script that swaps the installed app | `scripts/test-stand-in.sh` |
 | Compare the Host with the core | `scripts/compare-host.sh` |
 | Format | `cargo fmt --manifest-path core/Cargo.toml` and `swift format -i --recursive mac` |
@@ -22,8 +23,10 @@ Run them in the top folder.
 - Modules do not know each other. The Host stands between them and the core.
 - `Host.dropCore` is the only way to let go of a core: it frees scrolling and leaves out the touch that is going on.
 - An action may never come out late, or in an app that came to the front after the gesture. Whatever can take long asks `Permit` again before it presses, clicks or opens something.
+- All scrolling of the Mac waits for `ScrollWatcher.pass`. Nothing in it may wait, take a lock, log or allocate. Measure after a change.
+- Each block of scrolling carries its own end, counted from the time of the touch. Nothing may depend on somebody lifting it.
 - Every key and click goes through `Desktop.post`. Logs never hold selected text, clipboard contents or addresses.
-- **Never run `scripts/try-live.sh`, `scripts/play-touches.sh` or `unattended-run` unless the user said yes to it this time.** They press real keys. Tests use a made-up `Desktop`.
+- **Never run `scripts/try-live.sh`, `scripts/guarded-run.sh` or `unattended-run` unless the user said yes to it this time.** They press real keys and stop real scrolling. Tests use a made-up `Desktop` and a made-up `ScrollTap`.
 - No outside packages, neither in Rust nor in Swift.
 - `core/include/input_core.h` and `core/src/c_api.rs` say the same thing twice: change both together.
 - The permission the app needs is under Privacy & Security > "System & App Protection Override" (seen on macOS 27.3). The page "Accessibility" only takes assistive apps. App text and docs name the right page.

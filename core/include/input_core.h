@@ -99,7 +99,7 @@ typedef struct {
 typedef enum : int32_t {
     INPUT_CORE_RUN_TAP_ACTION = 1,   // action, fingers, tap_count
     INPUT_CORE_RUN_SWIPE_ACTION = 2, // action, fingers, swipe_is_up
-    INPUT_CORE_BLOCK_SCROLL = 3,     // scroll_block
+    INPUT_CORE_BLOCK_SCROLL = 3,     // scroll_block, block_at_most_ms
     INPUT_CORE_WAKE_AFTER = 4,       // wake_after_ms; replaces the one before
     INPUT_CORE_TOUCH_DATA_UNUSABLE = 5,
 } InputCoreCommandKind;
@@ -113,6 +113,7 @@ typedef enum : int32_t {
 // Only the fields named beside the kind mean something.
 typedef struct {
     double wake_after_ms;
+    double block_at_most_ms; // free scrolling then, whatever else happens
     InputCoreCommandKind kind;
     InputCoreAction action;
     InputCoreScrollBlock scroll_block;
@@ -125,7 +126,7 @@ typedef struct {
 #define INPUT_CORE_MOST_COMMANDS 8
 
 _Static_assert(sizeof(InputCoreSettings) == 160, "keep in step with c_api.rs");
-_Static_assert(sizeof(InputCoreCommand) == 24, "keep in step with c_api.rs");
+_Static_assert(sizeof(InputCoreCommand) == 32, "keep in step with c_api.rs");
 
 // Where each field begins, so that no two can change places unnoticed.
 #define INPUT_CORE_PLACE(type, field, place) \
@@ -158,12 +159,13 @@ INPUT_CORE_PLACE(InputCoreSettings, three_finger_swipes, 128);
 INPUT_CORE_PLACE(InputCoreSettings, four_finger_swipes, 140);
 INPUT_CORE_PLACE(InputCoreSettings, block_scroll_during_swipes, 152);
 INPUT_CORE_PLACE(InputCoreCommand, wake_after_ms, 0);
-INPUT_CORE_PLACE(InputCoreCommand, kind, 8);
-INPUT_CORE_PLACE(InputCoreCommand, action, 12);
-INPUT_CORE_PLACE(InputCoreCommand, scroll_block, 16);
-INPUT_CORE_PLACE(InputCoreCommand, fingers, 20);
-INPUT_CORE_PLACE(InputCoreCommand, tap_count, 21);
-INPUT_CORE_PLACE(InputCoreCommand, swipe_is_up, 22);
+INPUT_CORE_PLACE(InputCoreCommand, block_at_most_ms, 8);
+INPUT_CORE_PLACE(InputCoreCommand, kind, 16);
+INPUT_CORE_PLACE(InputCoreCommand, action, 20);
+INPUT_CORE_PLACE(InputCoreCommand, scroll_block, 24);
+INPUT_CORE_PLACE(InputCoreCommand, fingers, 28);
+INPUT_CORE_PLACE(InputCoreCommand, tap_count, 29);
+INPUT_CORE_PLACE(InputCoreCommand, swipe_is_up, 30);
 #undef INPUT_CORE_PLACE
 
 // MARK: Functions

@@ -2,6 +2,8 @@ import Actions
 import AppKit
 import Host
 import InputCore
+import MouseModule
+import ScrollGate
 import TrackpadModule
 import os
 
@@ -36,13 +38,17 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
       makeCore: { try GestureCore(settings: settings) },
       runAction: { actions.run($0, for: $1, dueAtMs: $2) },
       dropActions: { actions.dropWaiting() },
+      scrollGate: ScrollGate(),
       statusChanged: { [weak self] status in
         Task { @MainActor in self?.show(status) }
       },
       // The Host only names gestures, actions and modules.
       log: { log.info("\($0, privacy: .public)") })
     self.host = host
-    Task { await host.register(TrackpadModule()) }
+    Task {
+      await host.register(TrackpadModule(holdsBackScrolling: settings.mayHoldBackScrolling))
+      await host.register(MouseModule(), isOn: false)
+    }
 
     permission.changed = { [weak self] in self?.update() }
     permission.check()
@@ -90,9 +96,12 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
 
   private func show(_ status: HostStatus) {
     self.status = status
+    // The reason may be that the permission is gone.
+    if status.scrollProblem != nil { permission.check() }
     let content = MenuContent(
       isEnabled: isEnabled, hasPermission: permission.isGranted,
-      searchProblem: searchTrouble.problem, modules: status.modules)
+      searchProblem: searchTrouble.problem, modules: status.modules,
+      scrollProblem: status.scrollProblem)
     menu?.show(content)
     alertness.isNeeded = content.isActive
   }

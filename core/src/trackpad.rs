@@ -37,8 +37,8 @@ pub(crate) struct Trackpad {
     /// A tap that counts as soon as the last finger is up.
     tap_at_release: Option<u8>,
     scroll: ScrollGate,
-    /// What the caller was last told to block.
-    blocked: ScrollBlock,
+    /// What the caller was last told to block, and until when.
+    blocked: (ScrollBlock, f64),
     /// While fingers are down: when they count as gone if no report comes.
     silent_at: Option<f64>,
 }
@@ -52,7 +52,7 @@ impl Trackpad {
             taps: TapSequence::new(settings.taps.window_ms),
             tap_at_release: None,
             scroll: ScrollGate::new(&settings),
-            blocked: ScrollBlock::Nothing,
+            blocked: (ScrollBlock::Nothing, 0.0),
             silent_at: None,
             settings,
         }
@@ -112,13 +112,17 @@ impl Trackpad {
         self.silent_at = None;
     }
 
-    /// Tells the caller if something else has to be blocked from now on.
+    /// Tells the caller if something else has to be blocked from now on, or the
+    /// same for longer.
     pub(crate) fn update_scroll_block(&mut self, now: f64, commands: &mut Vec<Command>) {
-        let block = self.scroll.block(now);
-        if block != self.blocked {
-            self.blocked = block;
-            commands.push(Command::BlockScroll(block));
+        let (block, until) = self.scroll.block(now, self.silent_at);
+        let is_free = |block| block == ScrollBlock::Nothing;
+        if (is_free(block) && is_free(self.blocked.0)) || (block, until) == self.blocked {
+            return;
         }
+        self.blocked = (block, until);
+        let at_most_ms = until - now;
+        commands.push(Command::BlockScroll { block, at_most_ms });
     }
 
     /// When something happens by itself next.

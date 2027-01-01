@@ -51,20 +51,25 @@ impl ScrollGate {
         self.momentum_until = None;
     }
 
-    pub(crate) fn block(&self, now: f64) -> ScrollBlock {
-        let before = |end: Option<f64>| end.is_some_and(|end| now < end);
+    /// What to hold back now, and until when at most. `silent_at` is when the
+    /// fingers that are down count as gone.
+    pub(crate) fn block(&self, now: f64, silent_at: Option<f64>) -> (ScrollBlock, f64) {
+        let coming = |end: Option<f64>| end.filter(|end| now < *end);
         if !self.is_in_use() {
-            ScrollBlock::Nothing
-        } else if self.swiping.contains(&self.fingers) || before(self.opening_until) {
-            ScrollBlock::Everything
-        } else if before(self.momentum_until) {
-            ScrollBlock::Momentum
+            return (ScrollBlock::Nothing, now);
+        }
+        let fingers_until = coming(silent_at).filter(|_| self.swiping.contains(&self.fingers));
+        if let Some(end) = fingers_until.or(coming(self.opening_until)) {
+            (ScrollBlock::Everything, end)
+        } else if let Some(end) = coming(self.momentum_until) {
+            (ScrollBlock::Momentum, end)
         } else {
-            ScrollBlock::Nothing
+            (ScrollBlock::Nothing, now)
         }
     }
 
-    /// When the answer of [`block`](Self::block) may change by itself.
+    /// When the answer of [`block`](Self::block) may change although no finger
+    /// does.
     pub(crate) fn next_change(&self, now: f64) -> Option<f64> {
         [self.opening_until, self.momentum_until]
             .into_iter()

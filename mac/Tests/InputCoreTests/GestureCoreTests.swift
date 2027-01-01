@@ -33,7 +33,7 @@ struct GestureCoreTests {
         atMs: 1000 + Double(step) * 8, device: 1, fingers: 3,
         points: points(3, up: Float(step) * 0.02))
     }
-    #expect(commands.contains(.blockScroll(.everything)))
+    #expect(commands.contains(.blockScroll(.everything, atMostMs: 1000)))
     let action = Command.run(.missionControl, .swipe(fingers: 3, isUp: true))
     #expect(!commands.contains(action))
 
@@ -65,5 +65,24 @@ struct GestureCoreTests {
 
   private func points(_ count: Int, up: Float = 0) -> [Point] {
     (0..<count).map { Point(x: 0.3 + Float($0) * 0.1, y: 0.4 + up) }
+  }
+}
+
+/// The gate is only opened if this says so, and only the core knows better.
+struct HoldingBackScrollingTests {
+  @Test(arguments: [true, false], [(false, false), (true, false), (false, true)])
+  func isForeseenExactlyWhenTheCoreAsksForIt(
+    switchIsOn: Bool, swipes: (three: Bool, four: Bool)
+  ) throws {
+    var settings = GestureCore.defaultSettings
+    settings.block_scroll_during_swipes = switchIsOn
+    settings.three_finger_swipes = SwipeGroup(enabled: swipes.three, up: .copy, down: .none)
+    settings.four_finger_swipes = SwipeGroup(
+      enabled: true, up: .none, down: swipes.four ? .paste : .none)
+    let core = try GestureCore(settings: settings)
+    let points = (0..<4).map { Point(x: 0.3 + Float($0) * 0.1, y: 0.4) }
+    let commands = try core.touch(atMs: 1000, device: 1, fingers: 4, points: points)
+    let asks = commands.contains { if case .blockScroll = $0 { true } else { false } }
+    #expect(asks == settings.mayHoldBackScrolling)
   }
 }

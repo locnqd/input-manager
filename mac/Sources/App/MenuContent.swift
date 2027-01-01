@@ -25,7 +25,7 @@ struct MenuContent: Equatable {
 
   init(
     isEnabled: Bool, hasPermission: Bool, searchProblem: SearchProblem? = nil,
-    modules: [HostStatus.Module]
+    modules: [HostStatus.Module], scrollProblem: ModuleProblem? = nil
   ) {
     lines = [.button("Enabled", isOn: isEnabled, .setEnabled(!isEnabled)), .separator]
     if !hasPermission {
@@ -47,6 +47,15 @@ struct MenuContent: Equatable {
           .button("  Try Again", .setModule(module.id, isOn: true)),
         ]
       }
+    }
+    // Without the permission all is off, and the lines above say what to do.
+    if let scrollProblem, isEnabled, hasPermission {
+      lines += [
+        .separator,
+        .text("Scrolling is left as it is:"),
+        .text("\(scrollProblem.message)."),
+        .text("Turn Enabled off and on to try again."),
+      ]
     }
     lines += [.separator, .button("Quit Input Manager", .quit)]
     isActive =
