@@ -32,6 +32,7 @@ If the numbers ever differed each time, this would end every touch. So ten times
 ## What it cannot know
 - **A trackpad that macOS lists more than 3 s after its last notice** stays closed until the next start of the module. "Restart" opens it. No such case is known.
 - **A wake-up that macOS does not tell of.** All stays closed then, scrolling is free, and the panel says "Paused while the Mac sleeps". Opening the panel or the window, or switching anything, proves that the Mac is awake: `AppModel` opens all again. A change of the file by hand or of the permission proves nothing, as it can come right before the sleep.
+- **The user is still there between the notice of sleep and the sleep.** Whoever opens the panel in those seconds opens the trackpads again. The clock of the app stands still during sleep, so a tap made right before it, which still waits for a second one, acts on waking up.
 - **A trackpad that says nothing since it was opened** looks like one that nobody touches. If fingers were already down, the rest of their touch can then count as a new one.
 - **Two writers in the same moment.** The app looks at the settings file right before it writes. Whoever saves in between, a few thousandths of a second, loses the change.
 - **A change in the window while the file is broken** counts until the file is in order. Then the file wins.

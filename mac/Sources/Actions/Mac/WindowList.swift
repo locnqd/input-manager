@@ -37,7 +37,7 @@ enum WindowList {
     let above = covering[..<normal]
     if above.isEmpty { return owner }
     // A window that covers a part of the screen can be seen, as far as anybody
-    // can tell. One over all of it cannot: the user would not see the link.
+    // can tell. One over all of it hides the link, or the click goes through it.
     let canBeInvisible = above.allSatisfy { window in
       window.layer > 0
         && (window.opacity == 0 || screen.map(window.frame.contains) ?? false)
