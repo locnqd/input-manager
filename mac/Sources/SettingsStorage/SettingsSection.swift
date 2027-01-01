@@ -99,6 +99,13 @@ extension SettingsSection {
   }
 
   public func has(_ name: String) -> Bool { values[name] != nil }
+
+  /// Everything that stands here, in a steady order.
+  public var names: [String] { values.keys.sorted() }
+
+  public func isSection(_ name: String) -> Bool {
+    if case .section = values[name] { true } else { false }
+  }
 }
 
 extension SettingsSection: Codable {

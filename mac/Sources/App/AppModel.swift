@@ -257,7 +257,9 @@ extension AppModel {
     userIsHere()
     switch command {
     case .setEnabled(let isOn): change { $0.isEnabled = isOn }
-    case .setModule(let id, let isOn): change { $0.setModule(id, isOn: isOn) }
+    case .setModule(let id, let isOn):
+      guard let entry = entries.first(where: { $0.id == id }) else { return }
+      change { $0.setModule(entry, isOn: isOn) }
     case .tryModuleAgain(let id): Task { await host.setModule(id, isOn: true) }
     case .tryScrollingAgain: Task { await host.openScrollGateAgain() }
     case .saveAnyway:

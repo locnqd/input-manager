@@ -94,7 +94,7 @@ import Testing
     let next = ModelBench(testFolder: bench.testFolder)
     await next.model.start()
     next.settle()
-    try await wait { next.model.panel.modules.count == 2 }
+    try await wait { next.model.panel.modules.count == next.model.entries.count }
     #expect(!next.model.panel.isEnabled && !next.touches.isOpen && !next.scrolling.isOpen)
     next.model.obey(.setEnabled(true))
     next.settle()

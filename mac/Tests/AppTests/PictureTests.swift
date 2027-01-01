@@ -18,8 +18,11 @@ import struct Host.ModuleProblem
     id: "trackpad", title: "Trackpad gestures", isOn: true, changesScrolling: true)
   nonisolated private static let mouse = HostStatus.Module(
     id: "mouse", title: "Reverse the mouse wheel", isOn: false)
+  nonisolated private static let keyboard = HostStatus.Module(
+    id: "keyboard", title: "Changed keys", isOn: false)
   private static let symbols = Dictionary(
-    uniqueKeysWithValues: allModules.map { ($0.id, $0.symbol) })
+    uniqueKeysWithValues: allModules(settingsFolder: URL(filePath: "/nowhere"), log: { _ in })
+      .map { ($0.id, $0.symbol) })
   private static func trackpad(problem: String) -> HostStatus.Module {
     var module = trackpad
     module.problem = ModuleProblem(problem)
@@ -38,7 +41,7 @@ import struct Host.ModuleProblem
       PanelContent(
         isEnabled: isEnabled, hasPermission: hasPermission, isAsleep: isAsleep,
         searchProblem: search,
-        modules: [module, mouse], scrollProblem: scrolling.map { ModuleProblem($0) },
+        modules: [module, mouse, keyboard], scrollProblem: scrolling.map { ModuleProblem($0) },
         startNews: news, fileNotice: trouble.map(PanelContent.Notice.init) ?? fileNotice,
         symbols: symbols)
     }
@@ -97,20 +100,22 @@ import struct Host.ModuleProblem
   @Test(arguments: [ColorScheme.light, .dark])
   func everyPageOfTheWindow(look: ColorScheme) async throws {
     let bench = ModelBench(login: .on)
+    bench.keyboards.plugIn(.init("Apple Internal Keyboard", isBuiltIn: true))
+    bench.keyboards.plugIn(.init("PC Keyboard", vendor: 0x1111, product: 0x22))
     await bench.model.start()
     bench.settle()
     // The state of the modules comes from the Host a moment later.
     var states: [String] { bench.model.panel.modules.map(\.state) }
-    for _ in 1...500 where states != ["Running", "Off"] {
+    for _ in 1...500 where states != ["Running", "Off", "Off"] {
       try await Task.sleep(for: .milliseconds(10))
     }
-    #expect(states == ["Running", "Off"])
+    #expect(states == ["Running", "Off", "Off"])
     let file = URL(
       filePath: "/Users/somebody/Library/Application Support/input-manager/settings.json")
     func window(_ page: String) -> SettingsView {
       SettingsView(model: bench.model, file: file, place: SettingsPlace(page: page), showFile: {})
     }
-    for page in ["trackpad", "mouse", "app"] {
+    for page in ["trackpad", "mouse", "keyboard", "app"] {
       try await draw(
         window(page), as: "window-\(page)", look, size: SettingsWindow.size, in: .window)
     }
@@ -124,6 +129,57 @@ import struct Host.ModuleProblem
           model: bench.model, file: file, place: SettingsPlace(page: page), showFile: {}),
         as: "page-\(page)", look, size: NSSize(width: 590, height: height))
     }
+    bench.model.shutDown()
+  }
+
+  /// With made-up keyboards, and each answer to the question about Input
+  /// Monitoring.
+  @Test(arguments: [ColorScheme.light, .dark])
+  func thePageOfTheKeyboards(look: ColorScheme) async throws {
+    let bench = ModelBench(login: .on)
+    bench.keyboards.plugIn(.init("Apple Internal Keyboard", isBuiltIn: true))
+    bench.keyboards.plugIn(.init("PC Keyboard", vendor: 0x1111, product: 0x22))
+    await bench.model.start()
+    bench.model.obey(.setModule("keyboard", isOn: true))
+    func change(_ keyboard: String, _ keys: [String: String]) {
+      bench.model.change {
+        for (from, to) in keys {
+          $0.file[section: "keyboard"][section: "key_changes"][section: "keyboards"][
+            section: keyboard][section: "keys"].set(from, to: to)
+        }
+      }
+    }
+    func draw(_ name: String, panelSays state: String, height: Double) async throws {
+      bench.settle()
+      for _ in 1...500 where bench.model.panel.modules.last?.state != state {
+        try await Task.sleep(for: .milliseconds(10))
+      }
+      #expect(bench.model.panel.modules.last?.state == state)
+      try await self.draw(
+        SettingsPage(
+          model: bench.model, file: bench.folder, place: SettingsPlace(page: "keyboard"),
+          showFile: {}), as: "page-keyboard-\(name)", look,
+        size: NSSize(width: 590, height: height))
+      try await self.draw(
+        PanelSheet(content: bench.model.panel, hasKeys: true, obey: { _ in }),
+        as: "panel-keyboard-\(name)", look, in: .panel)
+    }
+    change("1111:0022", ["left_command": "left_option", "left_option": "left_command"])
+    try await draw("windows-and-alt", panelSays: "Running", height: 520)
+    change("1111:0022", ["q": "escape"])
+    change("built_in", ["escape": "caps_lock"])
+    let waits = "1 key needs Input Monitoring"
+    try await draw("not-decided", panelSays: waits, height: 900)
+    bench.keyboards.allow(.refused)
+    bench.model.macWokeUp()
+    try await draw("refused", panelSays: waits, height: 900)
+    bench.keyboards.allow(.allowed)
+    bench.model.macWokeUp()
+    try await draw("allowed", panelSays: "Running", height: 760)
+    bench.keyboards.refuseTables(true)
+    change("1111:0022", ["f1": "f2"])
+    try await draw(
+      "macos-refuses", panelSays: "PC Keyboard: macOS refused the changes", height: 860)
     bench.model.shutDown()
   }
 

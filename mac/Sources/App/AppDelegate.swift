@@ -26,9 +26,11 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         makeCore = { try FailingCore($0, afterReports: reports) }
       }
     #endif
-    let start = Start(file: file, oldSettings: { options.isTrial ? nil : .ofThisUser() })
+    let entries = allModules(settingsFolder: options.settingsFolder)
+    let start = Start(
+      file: file, entries: entries, oldSettings: { options.isTrial ? nil : .ofThisUser() })
     model = AppModel(
-      entries: allModules, keeper: start.keeper, startNews: start.news, permission: permission,
+      entries: entries, keeper: start.keeper, startNews: start.news, permission: permission,
       loginItem: MacLoginItem(isTrial: options.isTrial), desktop: MacDesktop(),
       scrollGate: ScrollGate(), makeCore: makeCore)
   }

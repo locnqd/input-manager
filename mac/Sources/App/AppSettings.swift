@@ -28,11 +28,11 @@ struct AppSettings: Equatable {
   }
 
   @MainActor func isOn(_ entry: any ModuleEntry) -> Bool {
-    file[section: entry.id].flag("on") ?? entry.isOnAtFirst
+    entry.isOn(in: file[section: entry.id])
   }
 
-  mutating func setModule(_ id: String, isOn: Bool) {
-    file[section: id].set("on", to: isOn)
+  @MainActor mutating func setModule(_ entry: any ModuleEntry, isOn: Bool) {
+    entry.setOn(isOn, in: &file[section: entry.id])
   }
 }
 
@@ -45,7 +45,7 @@ extension AppSettings {
     opensLinksInBackground = opensLinksInBackground
     for entry in entries {
       file[section: entry.id] = entry.defaults
-      setModule(entry.id, isOn: entry.isOnAtFirst)
+      setModule(entry, isOn: entry.isOnAtFirst)
     }
   }
 
@@ -65,6 +65,6 @@ extension AppSettings {
     old.trackpad.write(to: &file[section: "trackpad"])
     if let isEnabled = old.isEnabled { self.isEnabled = isEnabled }
     if let isOn = old.opensLinksInBackground { opensLinksInBackground = isOn }
-    if let isOn = old.reversesWheel { setModule("mouse", isOn: isOn) }
+    if let isOn = old.reversesWheel { file[section: "mouse"].set("on", to: isOn) }
   }
 }

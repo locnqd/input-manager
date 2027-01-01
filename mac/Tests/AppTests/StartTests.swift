@@ -1,4 +1,5 @@
 import Foundation
+import ModuleKit
 import OldApp
 import SettingsStorage
 import Testing
@@ -12,7 +13,8 @@ import class DeveloperKit.TestFolder
   private let testFolder = TestFolder()
   private var folder: URL { testFolder.url }
   private var file: SettingsFile { SettingsFile(folder: folder) }
-  private var defaults: AppSettings { AppSettings(defaultsOf: allModules) }
+  private var defaults: AppSettings { AppSettings(defaultsOf: entries) }
+  private var entries: [any ModuleEntry] { allModules(settingsFolder: folder, log: { _ in }) }
 
   private func put(_ text: String) throws {
     try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
@@ -20,11 +22,11 @@ import class DeveloperKit.TestFolder
   }
 
   @Test func withoutAnOldAppAllIsAsInVersion453() {
-    let start = Start(file: file, oldSettings: { nil })
+    let start = Start(file: file, entries: entries, oldSettings: { nil })
     let settings = AppSettings(file: start.keeper.settings)
     #expect(settings == defaults)
     #expect(settings.isEnabled && settings.opensAtLogin && !settings.opensLinksInBackground)
-    #expect(allModules.map(settings.isOn) == [true, false])
+    #expect(entries.map(settings.isOn) == [true, false, false])
     #expect(start.news == nil)
     #expect(start.keeper.trouble == nil)
   }
@@ -34,16 +36,16 @@ import class DeveloperKit.TestFolder
       "isEnabled": false, "openLinksInBackground": true, "invertMouseScrolling": true,
       "multiTapWindow": 0.4,
     ]
-    let start = Start(file: file, oldSettings: { OldSettings(values) })
+    let start = Start(file: file, entries: entries, oldSettings: { OldSettings(values) })
     let settings = AppSettings(file: start.keeper.settings)
     #expect(!settings.isEnabled && settings.opensAtLogin && settings.opensLinksInBackground)
-    #expect(allModules.map(settings.isOn) == [true, true])
+    #expect(entries.map(settings.isOn) == [true, true, false])
     #expect(settings.file[section: "trackpad"][section: "taps"].number("window_ms") == 400)
     let found = try #require(OldSettings(values)).found
     #expect(start.news == .tookOver(found: found, wasEnabled: false))
 
     let second = Start(
-      file: file,
+      file: file, entries: entries,
       oldSettings: {
         Issue.record("asked again")
         return nil
@@ -55,7 +57,7 @@ import class DeveloperKit.TestFolder
   @Test func aBrokenFileIsKeptAndNamed() throws {
     try put(#"{"app": {"enab"#)
     let start = Start(
-      file: file,
+      file: file, entries: entries,
       oldSettings: {
         Issue.record("this is not the first start")
         return nil
@@ -72,7 +74,7 @@ import class DeveloperKit.TestFolder
   @Test func aNewerFileIsLeftAlone() throws {
     let newer = #"{"version": 2, "app": {"enabled": false}}"#
     try put(newer)
-    let start = Start(file: file, oldSettings: { nil })
+    let start = Start(file: file, entries: entries, oldSettings: { nil })
     #expect(start.keeper.trouble == .newerFile)
     #expect(try String(contentsOf: file.url, encoding: .utf8) == newer)
   }

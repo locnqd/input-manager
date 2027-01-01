@@ -13,7 +13,7 @@ extension Shortcut {
   }
 
   @MainActor private var keyTitle: String {
-    Self.specialKeys[Int(keyCode)] ?? Self.letter(of: keyCode) ?? "Key \(keyCode)"
+    Self.specialKeys[Int(keyCode)] ?? KeyboardLayout.letter(of: keyCode) ?? "Key \(keyCode)"
   }
 
   private static let specialKeys: [Int: String] = [
@@ -27,7 +27,12 @@ extension Shortcut {
     kVK_F18: "F18", kVK_F19: "F19", kVK_F20: "F20",
   ]
 
-  @MainActor private static func letter(of keyCode: CGKeyCode) -> String? {
+}
+
+/// The keyboard layout in use.
+@MainActor public enum KeyboardLayout {
+  /// What a key writes, such as "Q". Nothing if it writes nothing to see.
+  public static func letter(of keyCode: CGKeyCode) -> String? {
     guard let source = TISCopyCurrentKeyboardLayoutInputSource()?.takeRetainedValue(),
       let property = TISGetInputSourceProperty(source, kTISPropertyUnicodeKeyLayoutData)
     else { return nil }
