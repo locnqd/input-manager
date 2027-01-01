@@ -32,7 +32,6 @@ Add only the headings that you need.
 - You can change the settings file by hand while the app runs. A damaged change is left alone, and the settings that you see in the window count.
 - The log of macOS tells afterwards what the app did, without anything you selected, searched for or opened.
 - If a search does nothing because of the clipboard or because it took too long, the panel says why.
-- Pinching or spreading your fingers no longer opens or closes a tab, as it did in MacGesture.
-- A quick double tap with four fingers counts even if your fingers slide a little, and no longer closes a tab by mistake.
-- A single tap never acts long afterwards, in a window that you went to meanwhile.
+- Pinching or spreading your fingers no longer opens or closes a tab, as it did in MacGesture. A swipe counts only if all fingers go the same way together.
+- A single tap that waits for a second one no longer acts long after you lifted your fingers.
 - A tap opens the link under the pointer even if an invisible window of another app lies over the screen.

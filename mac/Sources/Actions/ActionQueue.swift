@@ -137,8 +137,7 @@ public final class ActionQueue: Sendable {
         click: { [self] in click(.left, at: $0, modifiers: $1) },
         later: { [self] work in
           queue.async {
-            if let refusal = permit.refusal { return self.drop(.searchGoogle, because: refusal) }
-            work()
+            if let refusal = work() { self.drop(.searchGoogle, because: refusal) }
           }
         }
       ).openLink(at: point)

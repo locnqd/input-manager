@@ -70,6 +70,9 @@ fn a_swipe_counts_if_all_fingers_go_the_same_way_together() {
         assert_eq!(slow(4, -thumb, 0.2), "swipe 4F up -> new_tab");
         assert_eq!(slow(3, thumb, -0.2), "swipe 3F down -> app_expose");
     }
+    // A quarter as far is too little.
+    assert_eq!(slow(3, -0.05, -0.2), "nothing");
+    assert_eq!(slow(4, 0.05, 0.2), "nothing");
 }
 
 #[test]
@@ -87,12 +90,7 @@ fn a_quick_pinch_is_no_tap() {
     assert_eq!(did, "nothing");
 }
 
-// Double taps
-
-/// As quick as a tap, but it slides 13 % down.
-fn sliding() -> Touch {
-    swipe(4, -0.04, -0.13, 104.0)
-}
+// Late taps
 
 /// What ran at which time, counted from the first finger.
 fn log(until: f64, touches: &[(f64, Touch)]) -> Vec<(f64, String)> {
@@ -108,79 +106,6 @@ fn log(until: f64, touches: &[(f64, Touch)]) -> Vec<(f64, String)> {
 fn only(at: f64, did: &str) -> Vec<(f64, String)> {
     vec![(at, did.into())]
 }
-
-#[test]
-fn a_double_tap_counts_if_one_of_the_two_slides() {
-    let refresh = "tap 4F x2 -> refresh_page";
-    for touches in [
-        [(0.0, tap(4)), (180.0, sliding())],
-        [(0.0, sliding()), (180.0, tap(4))],
-        [(0.0, sliding()), (180.0, sliding())],
-        // To the side, where it would be no swipe.
-        [(0.0, tap(4)), (180.0, swipe(4, 0.13, 0.0, 104.0))],
-    ] {
-        assert_eq!(result(&other_settings(), &touches), refresh);
-    }
-}
-
-#[test]
-fn a_quick_slide_alone_is_still_a_swipe_once_no_second_tap_can_follow() {
-    let close = "swipe 4F down -> close_tab";
-    // The last finger is up at 128.
-    assert_eq!(log(5000.0, &[(0.0, sliding())]), only(428.0, close));
-    // Fingers that come back and rest do not hold it up.
-    let touches = [(0.0, sliding()), (300.0, hold(4, 800.0))];
-    assert_eq!(log(5000.0, &touches), only(428.0, close));
-    // And nothing that follows swallows it.
-    let lost = Touch {
-        lifting: vec![(0.0, 0)],
-        ..tap(4)
-    };
-    for (next, also) in [
-        (up(4), "; swipe 4F up -> new_tab"),
-        (tap(3), "; tap 3F x1 -> search_google"),
-        (lost, ""),
-    ] {
-        let touches = [(0.0, sliding()), (200.0, next)];
-        let did = result(&other_settings(), &touches);
-        assert_eq!(did, format!("{close}{also}"));
-    }
-}
-
-#[test]
-fn a_swipe_right_after_a_tap_is_still_a_swipe() {
-    // Longer than a tap, or further.
-    for swipe in [
-        swipe(4, 0.0, -0.13, 168.0),
-        swipe(4, 0.0, -0.23, 104.0),
-        down(4),
-    ] {
-        let touches = [(0.0, tap(4)), (180.0, swipe)];
-        let did = result(&other_settings(), &touches);
-        assert_eq!(did, "swipe 4F down -> close_tab");
-    }
-}
-
-#[test]
-fn a_quick_slide_acts_at_once_where_no_double_tap_is_set() {
-    let mut settings = other_settings();
-    settings.taps.four.actions[1] = input_core::Action::None;
-    let mut player = Player::new(settings);
-    player.play(1000.0, &sliding());
-    assert_eq!(player.summary(), "swipe 4F down -> close_tab");
-    let mut player = Player::new(other_settings());
-    player.play(1000.0, &swipe(3, 0.0, -0.13, 104.0));
-    assert_eq!(player.summary(), "swipe 3F down -> app_expose");
-}
-
-#[test]
-fn a_third_tap_that_slides_is_no_triple_tap() {
-    let touches = [(0.0, tap(4)), (180.0, tap(4)), (360.0, sliding())];
-    let did = result(&input_core::Settings::default(), &touches);
-    assert_eq!(did, "swipe 4F down -> close_tab");
-}
-
-// Late taps
 
 #[test]
 fn a_tap_never_acts_after_a_touch_that_was_lost() {
