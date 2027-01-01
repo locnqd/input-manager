@@ -5,7 +5,7 @@ import Testing
 
 struct InboxTests {
   private func letter(_ event: ModuleEvent, run: Int = 1, atMs: Double = 0) -> Inbox.Letter {
-    Inbox.Letter(event: event, sender: 0, run: run, arrivedAtMs: atMs)
+    Inbox.Letter(content: .event(event, sender: 0, run: run), arrivedAtMs: atMs)
   }
 
   private func letter(
@@ -178,7 +178,6 @@ struct WaitingReportsTests {
         }
         if oneIn(200) {
           bench.host.change(to: sameSettings)
-          bench.host.queue.sync {}
         }
       }
       // Now and then the end is lost.
@@ -195,6 +194,25 @@ struct WaitingReportsTests {
     pass(ms: 5000)
     await look()
     return (trace, bench)
+  }
+
+  /// Also if the Host was so busy that it takes up both at once.
+  @Test func aTouchRightAfterNewSettingsGoesByThem() async {
+    let bench = await Bench.running()
+    var settings = Bench.settings
+    settings.four_finger_taps.once = .refreshPage
+    bench.clock.advance(toMs: 1000)
+    bench.host.queue.suspend()
+    bench.host.change(
+      to: HostSettings(
+        isEnabled: true, makeCore: { [settings] in try GestureCore(settings: settings) }))
+    for (fingers, atMs) in [(4, 1000.0), (4, 1032), (3, 1064), (0, 1072)] {
+      bench.player.touch(bench.report(fingers: fingers, atMs: atMs))
+    }
+    bench.host.queue.resume()
+    bench.host.settle()
+    bench.clock.advance(toMs: 2000)
+    #expect(bench.actions == ["tap 4F x1 -> refresh_page"])
   }
 
   /// The first touch was there before the module, so no core hears of it.
