@@ -73,9 +73,9 @@ There is no download, so you build the app yourself, on a Mac with macOS 27 or l
    scripts/package-app.sh
    ```
 
-   The last line says `Built dist/Input Manager.app`. If the build fails, no app is there.
+   The last line says `Built dist/Input Manager.app`. If anything fails before it, no app is there.
 3. Quit MacGesture and every other app for trackpad gestures. Otherwise each gesture acts twice. Is an older Input Manager running? Quit it too.
-4. Move `dist/Input Manager.app` to the folder `/Applications`, in place of an older one. Only from there can it open when you log in.
+4. Move `dist/Input Manager.app` to the folder `/Applications`, in place of an older one. Only from there can it open when you log in. Is there another copy elsewhere, such as in the folder `Applications` of your own? Remove it, so that there are not two.
 5. Open it and follow [Set up your gestures](docs/user/how-to/set-up-gestures.md): without a permission from you, macOS does not let it press keys.
 
 **After each new build, you have to give this permission again.** The app is signed without an identity, so macOS takes every build for another app: turn its switch off and on. To avoid that, name a signing identity of your own, which has to stay the same. `security find-identity -p codesigning` lists those you have:

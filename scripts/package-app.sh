@@ -40,7 +40,9 @@ draw_icon() {
     --out "$sizes/AppIcon.iconset/icon_$3.png" > /dev/null
 }
 
-# After a failed build, an older app would look like the new one.
+# Whatever fails below leaves no app: an older or an unfinished one would look
+# like the new one.
+trap 'rm -rf "$app"' EXIT
 rm -rf "$app"
 
 if ! command -v cargo > /dev/null; then
@@ -86,4 +88,5 @@ case "$(codesign --display --verbose "$app" 2>&1)" in
   *flags=*runtime*) ;;
   *) echo "The app is not signed with the hardened runtime." >&2 && exit 1 ;;
 esac
+trap - EXIT
 echo "Built $app"
