@@ -25,6 +25,10 @@ public protocol ModuleEntry {
   /// Puts in what the module's section says about gestures, if anything.
   func add(_ section: SettingsSection, to choices: inout GestureChoices)
 
+  /// The entries in its section, such as "taps.window_ms", that it cannot use as
+  /// they are. Those of another kind than in `defaults` the app finds itself.
+  func unusable(in section: SettingsSection) -> [String]
+
   /// What is on its page, below the switch.
   func page(_ section: Binding<SettingsSection>) -> AnyView
 }
@@ -32,4 +36,5 @@ public protocol ModuleEntry {
 extension ModuleEntry {
   public var defaults: SettingsSection { SettingsSection() }
   public func add(_: SettingsSection, to _: inout GestureChoices) {}
+  public func unusable(in _: SettingsSection) -> [String] { [] }
 }

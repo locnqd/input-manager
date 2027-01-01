@@ -18,7 +18,7 @@ Which faults the app gets over, who notices them, and why it stops at some. What
 | Impossible positions or counts | The core | It leaves the touch out. Too many without good touches between them: "Touch data is not usable" |
 | No report for 1 s while a finger is down | The Host. The recordings have a report at least every 16 ms, also while fingers rest | The module is opened anew. The third time within a minute, it is switched off |
 | The core fails | The Host | A new core at the next event. The third time within a minute, the module that sent the event is switched off |
-| The settings file changes | `FileWatch` in `SettingsStorage`, from FSEvents, also behind a link. The app looks too when the panel opens and before each change of its own | A good file counts at once. Another one is left alone: `SettingsKeeper.Trouble` |
+| The settings file changes | `FileWatch` in `SettingsStorage`, from FSEvents, also behind a link. The app looks too when the panel opens and before each change of its own | A good file counts at once. Another one is left alone: `SettingsKeeper.Trouble`. Single entries that cannot be used are named, and the rest counts: `AppSettings.unusable` |
 
 The scroll gate has its own page: [How scrolling is held back](how-scrolling-is-held-back.md).
 

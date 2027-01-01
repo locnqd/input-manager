@@ -40,11 +40,21 @@ draw_icon() {
     --out "$sizes/AppIcon.iconset/icon_$3.png" > /dev/null
 }
 
+# Whatever fails below leaves no app: an older or an unfinished one would look
+# like the new one.
+trap 'rm -rf "$app"' EXIT
+rm -rf "$app"
+
+if ! command -v cargo > /dev/null; then
+  echo "cargo is missing. Install Rust from https://rustup.rs, then open a new terminal." >&2
+  echo "Is it installed already? Then run: . \"\$HOME/.cargo/env\"" >&2
+  exit 1
+fi
+
 cargo build --release --manifest-path core/Cargo.toml
 swift build --package-path mac --configuration release --product "$product"
 binary="$(swift build --package-path mac --configuration release --show-bin-path)/$product"
 
-rm -rf "$app"
 mkdir -p "$app/Contents/MacOS"
 cp "$binary" "$app/Contents/MacOS/InputManager"
 mkdir "$app/Contents/Resources"
@@ -78,4 +88,5 @@ case "$(codesign --display --verbose "$app" 2>&1)" in
   *flags=*runtime*) ;;
   *) echo "The app is not signed with the hardened runtime." >&2 && exit 1 ;;
 esac
+trap - EXIT
 echo "Built $app"

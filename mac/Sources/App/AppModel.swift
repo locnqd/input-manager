@@ -45,6 +45,7 @@ final class AppModel {
   @ObservationIgnored private let makeCore: MakeCore
   @ObservationIgnored private let log: @Sendable (String) -> Void
   @ObservationIgnored private var fileWatch: FileWatch?
+  @ObservationIgnored private lazy var defaults = AppSettings(defaultsOf: entries).file
   @ObservationIgnored private(set) lazy var actions = makeActions()
   @ObservationIgnored private(set) lazy var host = makeHost()
   /// The Host knows all modules.
@@ -75,7 +76,7 @@ final class AppModel {
 
   func start() async {
     log("Input Manager \(Bundle.main.version) starts")
-    if let trouble = keeper.trouble { log("settings file: \(trouble.forLog)") }
+    if let fileState { log("settings file: \(fileState)") }
     permission.changed = { [weak self] in self?.permissionChanged() }
     permission.check()
     registerAtLogin()
@@ -128,15 +129,23 @@ extension AppModel {
     PanelContent(
       isEnabled: settings.isEnabled, hasPermission: hasPermission, isAsleep: isAsleep,
       searchProblem: searchTrouble.problem, modules: status.modules,
-      scrollProblem: status.scrollProblem, startNews: startNews, trouble: keeper.trouble,
+      scrollProblem: status.scrollProblem, startNews: startNews, fileNotice: fileNotice,
       symbols: Dictionary(uniqueKeysWithValues: entries.map { ($0.id, $0.symbol) }))
   }
 
   /// The window shows it too: a change there may not be saved.
-  var fileNotice: PanelContent.Notice? { keeper.trouble.map(PanelContent.Notice.init) }
+  var fileNotice: PanelContent.Notice? {
+    if let trouble = keeper.trouble { return PanelContent.Notice(trouble) }
+    let unusable = unusable(in: keeper.settings)
+    return unusable.isEmpty ? nil : PanelContent.Notice(unusable: unusable)
+  }
+
+  private func unusable(in file: SettingsSection) -> [String] {
+    AppSettings.unusable(in: file, for: entries, defaults: defaults)
+  }
 
   /// The user should see the panel without asking for it.
-  var hasStartNews: Bool { startNews != nil || keeper.trouble != nil }
+  var hasStartNews: Bool { startNews != nil || fileNotice != nil }
 
   /// The user opened the panel or the window. This is what the app knows only
   /// when it looks.
@@ -179,33 +188,42 @@ extension AppModel {
     userIsHere()
     // First what stands in the file by now.
     lookAtFile()
-    let before = (settings, keeper.trouble)
-    keeper.change {
+    let before = (settings, fileState)
+    keeper.change(unusable: unusable) {
       var settings = AppSettings(file: $0)
       edit(&settings)
       $0 = settings.file
     }
-    logTrouble(before: before.1)
+    logFileState(before: before.1)
     if settings != before.0 { apply() }
   }
 
   /// Somebody may have changed the settings file by hand.
   private func lookAtFile() {
-    let before = (settings, keeper.trouble)
+    let before = (settings, fileState, loginChoice)
+    let (oldNotice, hadTrouble) = (fileNotice, keeper.trouble != nil)
     keeper.look()
     fileWatch?.lookWhere()
-    logTrouble(before: before.1)
+    logFileState(before: before.1)
     // It may be half edited, so the user is not told twice.
-    if before.1 == nil, let fileNotice { tell(fileNotice.text) }
+    if !hadTrouble, let fileNotice, fileNotice != oldNotice { tell(fileNotice.text) }
     guard settings != before.0 else { return }
     log("settings file: somebody changed it, so its settings count now")
-    if settings.opensAtLogin != before.0.opensAtLogin { turnLogin(on: settings.opensAtLogin) }
+    if let loginChoice, loginChoice != before.2 { turnLogin(on: loginChoice) }
     apply()
   }
 
-  private func logTrouble(before: SettingsKeeper.Trouble?) {
-    guard keeper.trouble != before else { return }
-    log("settings file: \(keeper.trouble?.forLog ?? "in order again")")
+  /// For the log: what is not in order, if anything. Only the names of entries,
+  /// never what stands there.
+  private var fileState: String? {
+    if let trouble = keeper.trouble { return trouble.forLog }
+    let unusable = unusable(in: keeper.settings)
+    return unusable.isEmpty ? nil : "cannot use \(unusable.joined(separator: ", "))"
+  }
+
+  private func logFileState(before: String?) {
+    guard fileState != before else { return }
+    log("settings file: \(fileState ?? "in order again")")
   }
 
   /// Every change takes this one way to the Host, in its order: what was begun
@@ -245,9 +263,9 @@ extension AppModel {
     case .saveAnyway:
       // Maybe somebody put it in order meanwhile.
       lookAtFile()
-      let before = keeper.trouble
-      if before != nil { keeper.saveAnyway() }
-      logTrouble(before: before)
+      let before = fileState
+      if keeper.trouble != nil { keeper.saveAnyway() }
+      logFileState(before: before)
     case .hideStartNews: startNews = nil
     case .openPrivacySettings: permission.openSettings()
     case .allowClipboard, .showSettingsFile, .openSettings, .quit: obeyOutside(command)
@@ -292,7 +310,14 @@ extension AppModel {
       if loginState != .notHere { change { $0.opensAtLogin = loginState == .on } }
       return
     }
-    if settings.opensAtLogin, loginState == .off { turnLogin(on: true) }
+    if loginChoice == true, loginState == .off { turnLogin(on: true) }
+  }
+
+  /// Nothing if the file says something that is neither yes nor no. What macOS
+  /// has stays then.
+  private var loginChoice: Bool? {
+    unusable(in: keeper.settings).contains { $0 == "app" || $0 == "app.opens_at_login" }
+      ? nil : settings.opensAtLogin
   }
 
   private func turnLogin(on isOn: Bool) {

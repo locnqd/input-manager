@@ -82,6 +82,44 @@ struct TrackpadSettingsTests {
     #expect(settings.shortcuts.isEmpty)
   }
 
+  /// What is of another kind than the default, the app finds itself.
+  @Test @MainActor func whatCannotBeUsedIsNamed() throws {
+    let found = TrackpadSettings.unusable(
+      in: try section(
+        """
+        {"taps": {"at_most_ms": 1, "window_ms": 300, "moves_less_than": 0.0312345678},
+         "swipes": {"straightness": 11},
+         "three_finger_taps": {"once": {"action": "make_coffee"}, "twice": {"action": "copy"}},
+         "four_finger_taps": {
+           "once": {"shortcut": {"key_code": 40, "modifiers": ["shift", "command"]}},
+           "twice": {"shortcut": {"key_code": 40, "modifiers": ["hyper"]}},
+           "three_times": {"shortcut": {"key_code": "40"}}},
+         "four_finger_swipes": {
+           "up": {"shortcut": {"key_code": 40}},
+           "down": {"shortcut": {"key_code": 40, "modifiers": ["shift", 1]}}}}
+        """))
+    #expect(
+      found == [
+        "taps.at_most_ms", "swipes.straightness", "three_finger_taps.once.action",
+        "four_finger_taps.twice.shortcut", "four_finger_taps.three_times.shortcut",
+        "four_finger_swipes.down.shortcut",
+      ])
+    #expect(TrackpadSettings.unusable(in: TrackpadEntry().defaults) == [])
+  }
+
+  /// The key alone would do something else.
+  @Test(arguments: [#"["cmd"]"#, #"["command", "hyper"]"#, #""command""#, "[1]"])
+  func aShortcutWithAnUnknownModifierDoesNothing(modifiers: String) throws {
+    let settings = TrackpadSettings(
+      try section(
+        """
+        {"three_finger_taps": {"once": {
+          "action": "custom_shortcut", "shortcut": {"key_code": 13, "modifiers": \(modifiers)}}}}
+        """))
+    #expect(settings.shortcuts.isEmpty)
+    #expect(settings.forCore.three_finger_taps.once == .none)
+  }
+
   /// A newer app may know more of them.
   @Test func anUnknownActionDoesNothingAndKeepsItsName() throws {
     var section = try section(

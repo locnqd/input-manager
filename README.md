@@ -4,7 +4,7 @@
 
 A macOS menu bar app for trackpad gestures and mouse scrolling, built from modules that run only when they are switched on.
 
-**Work in progress: there is no download yet.** You can [build the app yourself](#build-it). It turns trackpad gestures into actions, keeps swipes from scrolling the page, and can reverse the mouse wheel. It needs macOS 27 or later.
+**Work in progress: there is no download yet.** You can [build the app yourself](#install-it). It turns trackpad gestures into actions, keeps swipes from scrolling the page, and can reverse the mouse wheel. It needs macOS 27 or later.
 
 <p align="center">
   <picture>
@@ -37,10 +37,6 @@ You can give each of them another action or a keyboard shortcut of your own, and
 
 ## How it is built
 
-```text
-trackpad, mouse  ->  Host  ->  Rust core  ->  Host  ->  keys, clicks, scrolling
-```
-
 - **Modules** know one device each, and nothing about each other.
 - **The core** decides what a touch means. It knows nothing about macOS and has no clock.
 - **The Host** stands between them, and is the only part that knows both sides.
@@ -51,17 +47,42 @@ trackpad, mouse  ->  Host  ->  Rust core  ->  Host  ->  keys, clicks, scrolling
 | [`mac/`](mac) | The macOS side, in Swift |
 | [`docs/`](docs/README.md) | [How touches become actions](docs/dev/explanation/how-touches-become-actions.md), [how the app fits together](docs/dev/explanation/how-the-app-fits-together.md), [how scrolling is held back](docs/dev/explanation/how-scrolling-is-held-back.md), and why things are as they are |
 
-## Build it
+## Install it
 
-You need Rust and Xcode 27. The app ends up in `dist/`:
+There is no download, so you build the app yourself, on a Mac with macOS 27 or later. You need:
+
+| What | Where to get it |
+|---|---|
+| Xcode 27 | The App Store or [Apple's page for developers](https://developer.apple.com/xcode/). Open it once, so that it can finish its installation |
+| Rust | [rustup.rs](https://rustup.rs) shows one command to run in Terminal |
+
+1. **Open a new Terminal window after installing Rust,** so that it finds `cargo`. This has to print a version:
+
+   ```shell
+   cargo --version
+   ```
+
+   "command not found"? Run `. "$HOME/.cargo/env"` and try again.
+
+   `xcodebuild -version` has to say Xcode 27. If it does not, run `sudo xcode-select --switch /Applications/Xcode.app`.
+2. Get the code and build the app:
+
+   ```shell
+   git clone https://github.com/locnqd/input-manager.git
+   cd input-manager
+   scripts/package-app.sh
+   ```
+
+   The last line says `Built dist/Input Manager.app`. If anything fails before it, no app is there.
+3. Quit MacGesture and every other app for trackpad gestures. Otherwise each gesture acts twice. Is an older Input Manager running? Quit it too.
+4. Move `dist/Input Manager.app` to the folder `/Applications`, in place of an older one. Only from there can it open when you log in. Is there another copy elsewhere, such as in the folder `Applications` of your own? Remove it, so that there are not two.
+5. Open it and follow [Set up your gestures](docs/user/how-to/set-up-gestures.md): without a permission from you, macOS does not let it press keys.
+
+**After each new build, you have to give this permission again.** The app is signed without an identity, so macOS takes every build for another app: turn its switch off and on. To avoid that, name a signing identity of your own, which has to stay the same. `security find-identity -p codesigning` lists those you have:
 
 ```shell
-scripts/package-app.sh
+SIGNING_IDENTITY="NAME OR HASH" scripts/package-app.sh
 ```
-
-Open it and follow [Set up your gestures](docs/user/how-to/set-up-gestures.md): without a permission from you, macOS does not let it press keys. The app is signed ad hoc, so macOS asks again after each build, unless you name an identity of your own in `SIGNING_IDENTITY`.
-
-Switch off MacGesture and every other app for trackpad gestures first. Otherwise each gesture acts twice.
 
 ## Try the tests
 
@@ -69,6 +90,10 @@ Switch off MacGesture and every other app for trackpad gestures first. Otherwise
 cargo test --manifest-path core/Cargo.toml
 scripts/test-mac.sh
 ```
+
+## Faults and contributions
+
+This is a personal project, and it takes no code contributions. Reports of faults are welcome as [issues](https://github.com/locnqd/input-manager/issues), without a promise of an answer.
 
 ## Thanks
 

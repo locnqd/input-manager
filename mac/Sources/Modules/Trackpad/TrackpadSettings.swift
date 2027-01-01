@@ -91,6 +91,34 @@ public struct TrackpadSettings: Sendable {
   }
 }
 
+// MARK: - What cannot be used
+
+extension TrackpadSettings {
+  /// Numbers beyond their limits, unknown actions, and shortcuts with an unknown
+  /// key or modifier.
+  static func unusable(in section: SettingsSection) -> [String] {
+    var asWritten = GestureCore.defaultSettings
+    for number in numbers { number.read(section[section: number.section], &asWritten) }
+    let limited = asWritten.limited
+    var found = numbers.filter { $0.differs(asWritten, limited) }
+      .map { "\($0.section).\($0.name)" }
+
+    let gestures =
+      taps.flatMap { group in tapCounts.map { (group.name, $0.1) } }
+      + swipes.flatMap { group in directions.map { (group.name, $0.1) } }
+    for (group, name) in gestures {
+      let gesture = section[section: group][section: name]
+      if let action = gesture.text("action"), Action(named: action) == nil {
+        found.append("\(group).\(name).action")
+      }
+      if gesture.has("shortcut"), Shortcut(gesture[section: "shortcut"]) == nil {
+        found.append("\(group).\(name).shortcut")
+      }
+    }
+    return found
+  }
+}
+
 // MARK: - The names in the file
 
 extension TrackpadSettings {
@@ -124,17 +152,21 @@ extension TrackpadSettings {
 
   private struct Number {
     let section: String
+    let name: String
+    let differs: (Settings, Settings) -> Bool
     let read: (SettingsSection, inout Settings) -> Void
     let write: (Settings, inout SettingsSection) -> Void
 
     init(_ section: String, _ name: String, _ path: WritableKeyPath<Settings, Double>) {
-      self.section = section
+      (self.section, self.name) = (section, name)
+      differs = { $0[keyPath: path] != $1[keyPath: path] }
       read = { $1[keyPath: path] = $0.number(name) ?? $1[keyPath: path] }
       write = { $1.set(name, to: $0[keyPath: path]) }
     }
 
     init(_ section: String, _ name: String, _ path: WritableKeyPath<Settings, Float>) {
-      self.section = section
+      (self.section, self.name) = (section, name)
+      differs = { $0[keyPath: path] != $1[keyPath: path] }
       read = { $1[keyPath: path] = $0.number(name).map { Float($0) } ?? $1[keyPath: path] }
       // By way of its text: 0.03 instead of 0.029999999329447746.
       write = { $1.set(name, to: Double($0[keyPath: path].description) ?? .nan) }
@@ -165,12 +197,18 @@ extension Shortcut {
     ("control", .maskControl),
   ]
 
-  /// Nothing without a key.
+  /// Nothing without a key, or with a modifier that is not known: the key alone
+  /// would do something else.
   fileprivate init?(_ section: SettingsSection) {
     guard let number = section.number("key_code"), let keyCode = CGKeyCode(exactly: number) else {
       return nil
     }
+    var usual = SettingsSection()
+    usual.set("modifiers", to: [String]())
     let names = section.texts("modifiers") ?? []
+    guard section.ofAnotherKind(than: usual).isEmpty,
+      names.allSatisfy(Self.modifierNames.map(\.0).contains)
+    else { return nil }
     self.init(
       keyCode,
       CGEventFlags(Self.modifierNames.filter { names.contains($0.0) }.map(\.1)))

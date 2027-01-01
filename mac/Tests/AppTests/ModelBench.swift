@@ -171,6 +171,7 @@ private struct TouchEntry: ModuleEntry {
   func add(_ section: SettingsSection, to choices: inout GestureChoices) {
     real.add(section, to: &choices)
   }
+  func unusable(in section: SettingsSection) -> [String] { real.unusable(in: section) }
   func page(_ section: Binding<SettingsSection>) -> AnyView { real.page(section) }
 }
 

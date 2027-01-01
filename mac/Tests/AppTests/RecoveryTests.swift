@@ -146,6 +146,69 @@ import Testing
     #expect(bench.finish() == newTab)
   }
 
+  @Test func whatTheFileSaysInAWrongWayIsNamedAndKept() async throws {
+    let folder = TestFolder()
+    try FileManager.default.createDirectory(at: folder.url, withIntermediateDirectories: true)
+    let old = """
+      {"app": {"enabled": "false", "opens_at_login": "no"},
+       "actions": {"opens_links_in_background": true},
+       "trackpad": {"four_finger_taps": {"on": 0, "once": "copy", "twice": {"action": "jump"}},
+                    "taps": {"window_ms": "500", "at_most_ms": 5000}}}
+      """
+    try Data(old.utf8).write(to: folder.url.appending(path: "settings.json"))
+    let bench = ModelBench(login: .off, testFolder: folder)
+    #expect(bench.model.hasStartNews)
+    await bench.model.start()
+    #expect(bench.login.state == .off, "nobody knows what the user decided")
+    #expect(bench.model.settings.isEnabled && bench.model.settings.opensLinksInBackground)
+    let names = [
+      "app.enabled", "app.opens_at_login", "trackpad.four_finger_taps.on",
+      "trackpad.four_finger_taps.once", "trackpad.taps.window_ms", "trackpad.taps.at_most_ms",
+      "trackpad.four_finger_taps.twice.action",
+    ]
+    #expect(
+      bench.logLines.contains("settings file: cannot use \(names.joined(separator: ", "))"))
+    let notice = try #require(bench.model.fileNotice)
+    #expect(bench.model.panel.notices.contains(notice))
+    #expect(notice.text.contains("“app.enabled”") && notice.text.contains("and 3 more"))
+    #expect(try text(bench) == old)
+
+    let others = {
+      try FileManager.default.contentsOfDirectory(atPath: folder.url.path)
+        .filter { $0.hasPrefix("settings ") }
+    }
+    // This writes over nothing of it.
+    bench.model.change { $0.opensLinksInBackground = false }
+    #expect(try others().isEmpty)
+    let before = try text(bench)
+    bench.model.change {
+      $0.file[section: "trackpad"][section: "four_finger_taps"][section: "once"].set(
+        "action", to: "paste")
+    }
+    let kept = try #require(try others().first)
+    #expect(
+      try String(contentsOf: folder.url.appending(path: kept), encoding: .utf8) == before)
+    #expect(before.contains(#""once" : "copy""#))
+    bench.model.change { $0.isEnabled = false }
+    #expect(bench.model.fileNotice != nil, "the rest is still there")
+    bench.model.shutDown()
+  }
+
+  @Test func aWrongEntryByHandIsToldOnceAndGoesAwayWhenItIsInOrder() async throws {
+    let bench = await ModelBench.running()
+    var told: [String] = []
+    bench.model.tell = { told.append($0) }
+    let good = try text(bench)
+    try good.replacing("\"window_ms\" : 350", with: "\"window_ms\" : 5000")
+      .write(to: file(bench), atomically: true, encoding: .utf8)
+    try await wait { bench.model.fileNotice != nil }
+    bench.model.lookAgain()
+    #expect(told.count == 1 && told[0].contains("trackpad.taps.window_ms"))
+    try good.write(to: file(bench), atomically: true, encoding: .utf8)
+    try await wait { bench.model.fileNotice == nil }
+    bench.model.shutDown()
+  }
+
   /// In the moment before macOS tells of the change by hand.
   @Test func aClickDoesNotWriteOverAChangeByHand() async throws {
     let bench = await ModelBench.running()

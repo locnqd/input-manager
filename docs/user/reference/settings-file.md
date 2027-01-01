@@ -16,16 +16,21 @@ Everything you choose is in one file. This page lists what stands in it, for who
 |---|---|
 | No file at the start | It writes one, with the [settings from MacGesture](settings-from-macgesture.md) if there are any, else with the defaults |
 | A name is missing | The default counts |
+| A value of the wrong kind, such as `"on": "false"` or `"on": 0` instead of `"on": false` | The default counts. The good values beside it count too |
 | A number is too small or too large | The nearest one allowed counts |
 | An unknown action | That gesture does nothing. The name stays until you choose another action |
+| A shortcut with an unknown key or modifier, such as `cmd` instead of `command` | It does nothing. It stays in the file until you record another |
 | A name it does not know | It stays in the file |
 | The file is damaged at the start | It is kept beside the new one under a dated name, such as `settings 2027-01-31 18.05.09.json`. The defaults count, and the panel says so |
 | The file is damaged while the app runs | It is left alone, and the settings that you see in the window count. What you change in the window lasts until the file is in order, or until you click "Start a New File": then the damaged one gets a dated name |
 | The file is gone while the app runs | The settings stay. The next change writes the file again |
 | A newer app wrote it, or it cannot be read, or `settings.json` is a folder or a link that leads nowhere | It is left alone. At the start the defaults count. While the app runs, the settings that you see in the window go on. What you change lasts until you quit, unless you click "Start a New File": then the old one gets a dated name |
+| The file is read-only or locked | The app reads it, but does not replace it by itself, also if it is damaged. The panel says so at your first change, and what you change lasts until you quit |
 | It cannot be saved, such as on a full disk | The old file stays whole. The panel says so, and what you change lasts until you quit |
 
-If the file is damaged, unreadable or from a newer app, the app does not know whether you want it to open at login, so it leaves that as macOS has it.
+**The panel names every entry that the app cannot use as it is,** such as `trackpad.taps.window_ms`: those of the wrong kind, beyond their limits, or with an unknown action, key or modifier. If there are more than five, it shows four and how many more there are, and the [log](../explanation/what-recovers-by-itself.md#see-afterwards-what-happened) has all of them. The file stays in use. Most entries of a page are written anew when you change something there, and then a wrong value is replaced. Right before, the app keeps a copy of the file under a dated name.
+
+If the file is damaged, unreadable or from a newer app, or `app.opens_at_login` is neither `true` nor `false`, the app does not know whether you want it to open at login, so it leaves that as macOS has it.
 
 A link at `settings.json` stays a link: the app reads and writes the file that it leads to, and a dated name is given in that file's folder.
 
@@ -88,6 +93,8 @@ Each gesture, such as `once` or `up`, holds an `action` and may hold a `shortcut
 | macOS | `mission_control`, `app_expose`, `launchpad`, `spotlight` |
 | Other | `custom_shortcut` presses the `shortcut` beside it, `none` does nothing |
 
+`launchpad` opens "Apps", the overview of all apps in Spotlight. macOS 26 put it in the place of Launchpad.
+
 A `shortcut` has a `key_code`, the number that macOS gives to a key, and `modifiers`: any of `command`, `shift`, `option`, `control`. It is easier to record it in the window. It stays when you choose another action, so that you can go back to it.
 
 ### `trackpad`: limits
@@ -97,7 +104,7 @@ Times are in milliseconds. Distances are parts of the trackpad: 0.03 is 3 % of i
 |---|---|---|---|
 | `taps.longer_than_ms` | 20 | 0 to 500 | A shorter touch is no tap |
 | `taps.at_most_ms` * | 120 | 50 to 1000 | A longer touch is no tap |
-| `taps.window_ms` * | 350 | 150 to 1000 | The time for the next tap |
+| `taps.window_ms` * | 350 | 150 to 1000 | The next tap must end within this time |
 | `taps.moves_less_than` * | 0.03 | 0.005 to 0.5 | Fingers that slide further make no tap |
 | `swipes.at_least_ms` | 10 | 0 to 1000 | A shorter swipe does not count |
 | `swipes.at_most_ms` | 3000 | 100 to 10000 | A longer swipe does not count |

@@ -66,7 +66,7 @@ struct PanelContent: Equatable {
     isEnabled: Bool, hasPermission: Bool, isAsleep: Bool = false,
     searchProblem: SearchProblem? = nil,
     modules: [HostStatus.Module], scrollProblem: ModuleProblem? = nil,
-    startNews: StartNews? = nil, trouble: SettingsKeeper.Trouble? = nil,
+    startNews: StartNews? = nil, fileNotice: Notice? = nil,
     symbols: [String: String] = [:]
   ) {
     self.isEnabled = isEnabled
@@ -79,7 +79,7 @@ struct PanelContent: Equatable {
     notices = []
     if !hasPermission { notices.append(.permission) }
     if let startNews { notices.append(Notice(startNews)) }
-    if let trouble { notices.append(Notice(trouble)) }
+    if let fileNotice { notices.append(fileNotice) }
     if let searchProblem { notices.append(Notice(searchProblem)) }
     // Without the permission all is off, and its notice says what to do.
     if let scrollProblem, isEnabled, hasPermission {
@@ -179,6 +179,21 @@ extension PanelContent.Notice {
         text: "Your settings are not saved: \(reason). They last until you quit.",
         buttons: [Button("Save Again", .saveAnyway), show])
     }
+  }
+
+  /// The good entries count, and the file stays in use.
+  init(unusable: [String]) {
+    let most = unusable.count > 5 ? 4 : 5
+    var names = unusable.prefix(most).map { "“\($0)”" }
+    if unusable.count > most { names.append("\(unusable.count - most) more") }
+    let list = names.formatted(.list(type: .and).locale(Locale(identifier: "en")))
+    self.init(
+      text: """
+        The settings file has entries that Input Manager cannot use: \(list). The default or \
+        the nearest number allowed counts instead, and an unknown action or shortcut \
+        does nothing. Before the app replaces such an entry, it keeps a copy of the file.
+        """,
+      buttons: [Button("Show in Finder", .showSettingsFile)])
   }
 
   fileprivate init(_ problem: SearchProblem) {

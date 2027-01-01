@@ -26,6 +26,10 @@ public struct TrackpadEntry: ModuleEntry {
     choices.shortcuts = settings.shortcuts
   }
 
+  public func unusable(in section: SettingsSection) -> [String] {
+    TrackpadSettings.unusable(in: section)
+  }
+
   public func page(_ section: Binding<SettingsSection>) -> AnyView {
     AnyView(TrackpadPage(section: section))
   }

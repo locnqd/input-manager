@@ -125,6 +125,137 @@ final class SettingsFileTests {
 
   // MARK: Saving
 
+  /// Another file could take its place, but whoever made it so wants to keep it.
+  @Test func aReadOnlyFileStaysAndChangesCountAnyway() throws {
+    try put(#"{"a": 5}"#)
+    chmod(file.url.path, 0o400)
+    var keeper = keeper()
+    #expect(keeper.trouble == nil)
+    for _ in 1...2 {
+      keeper.change(to: section("a", 1))
+      #expect(keeper.trouble == .cannotSave("“settings.json” is read-only or locked"))
+      #expect(keeper.settings.number("a") == 1)
+      keeper.saveAnyway()
+    }
+    #expect(text == #"{"a": 5}"#)
+    #expect(names == ["settings.json"])
+    #expect(try mode(file.url) == 0o400)
+
+    chmod(file.url.path, 0o600)
+    keeper.saveAnyway()
+    #expect(keeper.trouble == nil)
+    #expect(self.keeper().settings.number("a") == 1)
+  }
+
+  /// Locked before the app looks, or so late that only the last step fails. That
+  /// stands for every other reason.
+  @Test(arguments: [false, true])
+  func aSaveThatFailsAgainAndAgainLeavesNoCopies(isLate: Bool) throws {
+    let old = #"{"a": "bad"}"#
+    try put(old)
+    let path = file.url.path
+    defer { chflags(path, 0) }
+    if isLate { file.makeSure = { _ in chflags(path, UInt32(UF_IMMUTABLE)) == 0 } }
+    var keeper = keeper()
+    let unusable = { (section: SettingsSection) in section.text("a") == nil ? [] : ["a"] }
+    for value in 1...3 {
+      chflags(path, isLate ? 0 : UInt32(UF_IMMUTABLE))
+      keeper.change(unusable: unusable) { $0.set("a", to: Double(value)) }
+      let reason =
+        isLate ? "Operation not permitted" : "“settings.json” is read-only or locked"
+      #expect(keeper.trouble == .cannotSave(reason))
+      #expect(names == ["settings.json"])
+    }
+    #expect(text == old)
+    if isLate { return }
+
+    chflags(path, 0)
+    keeper.saveAnyway()
+    #expect(keeper.trouble == nil)
+    let kept = try #require(names.first { $0 != "settings.json" })
+    #expect(try String(contentsOf: folder.appending(path: kept), encoding: .utf8) == old)
+    #expect(names.count == 2)
+  }
+
+  /// Another program took the file away, or made it unreadable, just before.
+  @Test(arguments: [false, true])
+  func aCopyThatFailsLeavesAnEarlierOne(isThere: Bool) throws {
+    try put("new")
+    if isThere { chmod(file.url.path, 0) } else { unlink(file.url.path) }
+    let earlier = folder.appending(path: "settings 2027-01-31 18.05.09.json")
+    try Data("old".utf8).write(to: earlier)
+    #expect(!SettingsFile.copy(file.url.path, to: earlier.path))
+    #expect(try String(contentsOf: earlier, encoding: .utf8) == "old")
+  }
+
+  @Test func aRuleAgainstDeletingLeavesNoCopies() throws {
+    try put(#"{"a": "bad"}"#)
+    let rule = "!#acl 1\ngroup:ABCDEFAB-CDEF-ABCD-EFAB-CDEF0000000C:everyone:12:deny:delete\n"
+    let rules = try #require(acl_from_text(rule))
+    let none = try #require(acl_init(0))
+    defer {
+      for name in names { acl_set_file(folder.appending(path: name).path, ACL_TYPE_EXTENDED, none) }
+      acl_free(UnsafeMutableRawPointer(rules))
+      acl_free(UnsafeMutableRawPointer(none))
+    }
+    try #require(acl_set_file(file.url.path, ACL_TYPE_EXTENDED, rules) == 0)
+    var keeper = keeper()
+    let unusable = { (_: SettingsSection) in ["a"] }
+    for value in 1...3 {
+      keeper.change(unusable: unusable) { $0.set("a", to: Double(value)) }
+      #expect(keeper.trouble == .cannotSave("Permission denied"))
+      #expect(names == ["settings.json"])
+    }
+  }
+
+  @Test func aReadOnlyFileThatIsDamagedStaysToo() throws {
+    try put("{")
+    chmod(file.url.path, 0o400)
+    var keeper = keeper()
+    let reason = "It is damaged and cannot be put aside: “settings.json” is read-only or locked"
+    #expect(keeper.trouble == .cannotRead(reason))
+    keeper.look()
+    #expect(keeper.trouble == .cannotRead(reason), "nobody changed it since")
+    keeper.change(to: section("a", 1))
+    #expect(text == "{" && names == ["settings.json"])
+  }
+
+  @Test func beforeSomethingUnusableIsWrittenOverTheFileIsCopied() throws {
+    let old = #"{"a": "good", "b": {"c": "bad"}}"#
+    try put(old)
+    var keeper = keeper()
+    let unusable = { (section: SettingsSection) in
+      section[section: "b"].text("c") == nil ? [] : ["b.c"]
+    }
+    // Something else changes, so nothing is lost.
+    keeper.change(unusable: unusable) { $0.set("a", to: 1) }
+    #expect(names == ["settings.json"])
+    let before = text
+
+    // It has to outlast a save that fails.
+    chmod(folder.path, 0o500)
+    keeper.change(unusable: unusable) { $0[section: "b"].set("c", to: 2) }
+    #expect(keeper.trouble == .cannotSave("Permission denied"))
+    chmod(folder.path, 0o700)
+    keeper.saveAnyway()
+    #expect(keeper.trouble == nil)
+    let kept = try #require(names.first { $0 != "settings.json" })
+    #expect(try String(contentsOf: folder.appending(path: kept), encoding: .utf8) == before)
+    #expect(self.keeper().settings[section: "b"].number("c") == 2)
+
+    keeper.change(unusable: unusable) { $0[section: "b"].set("c", to: 3) }
+    #expect(names.count == 2, "once is enough")
+  }
+
+  @Test func withoutTheFileThereIsNothingToCopy() throws {
+    try put(#"{"a": "bad"}"#)
+    var keeper = keeper()
+    try FileManager.default.removeItem(at: file.url)
+    let unusable = { (_: SettingsSection) in ["a"] }
+    keeper.change(unusable: unusable) { $0.set("a", to: 1) }
+    #expect(keeper.trouble == nil && names == ["settings.json"])
+  }
+
   @Test func aFolderThatCannotBeWrittenIsNamedAndChangesCountAnyway() throws {
     try put(#"{"a": 5}"#)
     chmod(folder.path, 0o500)
@@ -302,6 +433,22 @@ final class SettingsFileTests {
     #expect(settings.text("text") == nil)
     #expect(settings.texts("texts") == nil)
     #expect(settings[section: "section"] == SettingsSection())
+
+    var usual = SettingsSection()
+    usual.set("flag", to: true)
+    usual.set("number", to: 0.5)
+    usual.set("text", to: "")
+    usual.set("texts", to: [""])
+    usual.set("missing", to: 1)
+    usual[section: "section"].set("inside", to: 1)
+    #expect(
+      settings.ofAnotherKind(than: usual) == ["flag", "number", "section", "text", "texts"])
+    #expect(usual.ofAnotherKind(than: usual) == [])
+    usual[section: "section"].set("inside", to: "1")
+    usual.set("number", to: 1)
+    var good = usual
+    good[section: "section"].set("inside", to: 1)
+    #expect(usual.ofAnotherKind(than: good) == ["section.inside"])
   }
 }
 

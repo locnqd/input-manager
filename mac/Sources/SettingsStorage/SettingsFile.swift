@@ -62,8 +62,11 @@ public struct SettingsFile: Sendable {
   }
 
   /// Returns what the file holds now. If it fails, the file is as it was.
+  /// `keepsCopy` leaves one of the old file under a dated name.
   @discardableResult
-  public func replace(with settings: SettingsSection) throws(Problem) -> Data {
+  public func replace(
+    with settings: SettingsSection, keepsCopy: Bool = false
+  ) throws(Problem) -> Data {
     var settings = settings
     settings.set("version", to: Double(Self.version))
     let encoder = JSONEncoder()
@@ -73,6 +76,7 @@ public struct SettingsFile: Sendable {
     }
     data.append(UInt8(ascii: "\n"))
 
+    try askWhetherReadOnly()
     let target = try target()
     let folder = target.deletingLastPathComponent()
     try ask(mkdirIfMissing(folder))
@@ -81,15 +85,37 @@ public struct SettingsFile: Sendable {
     unlink(unfinished)
     let file = open(unfinished, O_WRONLY | O_CREAT | O_EXCL | O_NOFOLLOW, 0o600)
     try ask(file >= 0)
+    var copy: String?
     do {
       defer { close(file) }
       try fill(file, with: data)
+      if keepsCopy { copy = try giveDatedName(to: target, Self.copy) }
       try ask(rename(unfinished, target.path) == 0)
       return data
     } catch {
       unlink(unfinished)
+      // Or each try would leave one more.
+      if let copy { unlink(folder.appending(path: copy).path) }
       throw error
     }
+  }
+
+  /// Leaves nothing half behind, and removes only what it made itself. Takes
+  /// over no lock and no access rules: they could forbid to remove the copy.
+  static func copy(_ old: String, to new: String) -> Bool {
+    let source = open(old, O_RDONLY | O_NONBLOCK | O_CLOEXEC)
+    guard source >= 0 else { return false }
+    defer { close(source) }
+    let file = open(new, O_WRONLY | O_CREAT | O_EXCL | O_CLOEXEC, 0o600)
+    guard file >= 0 else { return false }
+    defer { close(file) }
+    let parts = copyfile_flags_t(COPYFILE_STAT | COPYFILE_XATTR | COPYFILE_DATA)
+    let isWhole = fcopyfile(source, file, nil, parts) == 0
+    let reason = errno
+    fchflags(file, 0)
+    if !isWhole { unlink(new) }
+    errno = reason
+    return isWhole
   }
 
   /// Gives the file a dated name and returns it, such as
@@ -97,6 +123,24 @@ public struct SettingsFile: Sendable {
   /// the user put a link there, the file that it leads to gets the name, in its
   /// own folder. A link that leads nowhere gets it itself.
   public func keepAside(now: Date = Date()) throws(Problem) -> String {
+    try giveDatedName(to: (try? target()) ?? url, now: now) {
+      renamex_np($0, $1, UInt32(RENAME_EXCL)) == 0
+    }
+  }
+
+  /// Another file could take the place of a read-only one all the same, but
+  /// whoever made it so wants to keep it. macOS says EPERM of a locked one.
+  func askWhetherReadOnly() throws(Problem) {
+    if access(url.path, W_OK) != 0, errno == EACCES || errno == EPERM {
+      throw Problem(message: "“settings.json” is read-only or locked")
+    }
+  }
+
+  /// `give` gets the path of the file and the new one, where nothing may be
+  /// replaced.
+  private func giveDatedName(
+    to file: URL, now: Date = Date(), _ give: (String, String) -> Bool
+  ) throws(Problem) -> String {
     let time = now.formatted(
       .verbatim(
         """
@@ -105,11 +149,10 @@ public struct SettingsFile: Sendable {
         \(second: .twoDigits)
         """, locale: Locale(identifier: "en_US_POSIX"), timeZone: .current,
         calendar: Calendar(identifier: .gregorian)))
-    let file = (try? target()) ?? url
     for number in 1...100 {
       let name = "settings \(time)\(number == 1 ? "" : " (\(number))").json"
       let place = file.deletingLastPathComponent().appending(path: name)
-      if renamex_np(file.path, place.path, UInt32(RENAME_EXCL)) == 0 { return name }
+      if give(file.path, place.path) { return name }
       if errno != EEXIST { break }
     }
     throw lastProblem()
