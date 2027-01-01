@@ -1,0 +1,7 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="66" height="46" viewBox="0 0 66 46" fill="none">
+  <title>Swipe up with three fingers</title>
+  <rect x="1" y="1" width="64" height="44" rx="7" stroke="#8b949e" stroke-width="1.5"/>
+  <path d="M22 34.5V14.5m-3.5 4 3.5 -4 3.5 4" stroke="#3b82f6" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"/>
+  <path d="M33 31.5V11.5m-3.5 4 3.5 -4 3.5 4" stroke="#3b82f6" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"/>
+  <path d="M44 34.5V14.5m-3.5 4 3.5 -4 3.5 4" stroke="#3b82f6" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"/>
+</svg>

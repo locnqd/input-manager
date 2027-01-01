@@ -118,4 +118,4 @@ macOS lists which windows lie on top of each other, but not which of them can be
 
 A window over the whole screen that you can see, but that lets clicks through, is passed over as well. A real click would reach the link behind it too.
 
-Otherwise nothing opens. So an invisible window over a *part* of the screen still keeps links from opening.
+Otherwise nothing opens. So a window over a *part* of the screen still keeps links from opening if it only looks clear. A fully transparent one, with an opacity of 0, does not.

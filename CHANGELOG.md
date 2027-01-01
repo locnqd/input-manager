@@ -22,7 +22,8 @@ Add only the headings that you need.
 - A swipe with three or four fingers no longer scrolls the page. Scrolling does not wait while an action is running.
 - "Reverse the mouse wheel" makes a mouse wheel scroll the classic way while "Natural scrolling" stays on for the trackpad.
 - A window for all settings: an action for each gesture, keyboard shortcuts of your own, times, scrolling, links and opening at login.
-- A panel at the menu bar icon switches the app and its parts on and off, and says what is missing.
+- A panel at the menu bar icon switches the app and its parts on and off, and says what is missing. It looks and works like the Wi-Fi menu of macOS.
+- An icon for the app, and one of three strokes for the menu bar.
 - At the first start, your settings from MacGesture are taken over. MacGesture itself is left as it is.
 - All settings are in one file that you can read and copy. A damaged one is kept, and the app says so.
 - An action that something held up is dropped if you went to another app meanwhile, or after a second at the latest.

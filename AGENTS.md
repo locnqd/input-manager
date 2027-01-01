@@ -16,6 +16,8 @@ Run them in the top folder.
 | Measure how long scrolling is held up | `scripts/measure-scrolling.sh` |
 | Test the script that swaps the installed app | `scripts/test-stand-in.sh` |
 | Compare the Host with the core | `scripts/compare-host.sh` |
+| Test the keyboard of the panel; it takes the keyboard for 5 seconds, and fails if you click elsewhere meanwhile | `SHOWS_PANEL=1 scripts/test-mac.sh --filter StatusIconTests` |
+| Draw the panel and the settings window into files | `PICTURES_FOLDER="$PWD/dist/pictures" scripts/test-mac.sh --filter PictureTests` |
 | Format | `cargo fmt --manifest-path core/Cargo.toml` and `swift format -i --recursive mac` |
 
 ## Rules of the code
@@ -44,6 +46,7 @@ Run them in the top folder.
 | Module for a device | `mac/Sources/Modules/`, with its page and its settings, and one line in `mac/Sources/App/AllModules.swift` |
 | Swift test | `mac/Tests/` |
 | Script | `scripts/` |
+| Picture for a page | `docs/images/`, see [how to make one](docs/dev/how-to/make-pictures.md) |
 | Page about the project | `docs/`, see its README |
 | A choice that somebody will question later | `docs/decisions/`, see its README |
 

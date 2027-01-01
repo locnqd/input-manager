@@ -19,20 +19,25 @@ esac
 app="$folder/Input Manager.app"
 version=$(sed -n 's/^version = "\(.*\)"$/\1/p' core/Cargo.toml)
 
-# Draws the one vector in every size that macOS asks for.
+# macOS rounds the corners itself, and puts a drawing with round corners of its
+# own on a grey tile. With files for 16x16 and 32x32 without "@2x", it leaves the
+# small sizes square, so those two are missing (macOS 27.3).
 make_icon() {
   sizes=$(mktemp -d)
   mkdir "$sizes/AppIcon.iconset"
-  for size in 16 32 128 256 512; do
-    for scale in 1 2; do
-      name="icon_${size}x${size}"
-      [ "$scale" = 1 ] || name="$name@2x"
-      sips --setProperty format png --resampleHeightWidth $((size * scale)) $((size * scale)) \
-        mac/Resources/AppIcon.svg --out "$sizes/AppIcon.iconset/$name.png" > /dev/null
-    done
+  draw_icon AppIcon-small 32 16x16@2x
+  draw_icon AppIcon 64 32x32@2x
+  for size in 128 256 512; do
+    draw_icon AppIcon "$size" "${size}x${size}"
+    draw_icon AppIcon $((size * 2)) "${size}x${size}@2x"
   done
   iconutil --convert icns --output "$1" "$sizes/AppIcon.iconset"
   rm -r "$sizes"
+}
+
+draw_icon() {
+  sips --setProperty format png --resampleHeightWidth "$2" "$2" "mac/Resources/$1.svg" \
+    --out "$sizes/AppIcon.iconset/icon_$3.png" > /dev/null
 }
 
 cargo build --release --manifest-path core/Cargo.toml

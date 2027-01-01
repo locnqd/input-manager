@@ -14,6 +14,12 @@ import Testing
     #expect(isTrue())
   }
 
+  @Test func thePanelShowsTheSymbolOfEachModule() async {
+    let bench = await ModelBench.running()
+    #expect(bench.model.panel.modules.map(\.symbol) == bench.model.entries.map(\.symbol))
+    _ = bench.finish()
+  }
+
   @Test func aSwipeActs() async {
     let bench = await ModelBench.running()
     bench.swipeUp(atMs: 20_000)

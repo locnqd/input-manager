@@ -49,7 +49,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         alertness.isNeeded = isActive
       }
     }
-    if model.hasStartNews { icon.openPanel() }
+    if model.hasStartNews { icon.openByItself() }
     systemWatch = SystemWatch(model: model, center: NSWorkspace.shared.notificationCenter)
   }
 
