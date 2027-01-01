@@ -152,9 +152,9 @@ extension PanelContent.Notice {
     case .brokenFile:
       self.init(
         text: """
-          Somebody changed the settings file, and now it cannot be read. It is left alone, and \
-          the settings from before go on. Once it is in order, it counts at once. Until then, \
-          what you change here lasts until you quit. \(keepsOld)
+          Somebody changed the settings file, and now it cannot be read. It is left alone. Once \
+          it is in order, it counts at once. Until then, the settings that you see here count, \
+          and what you change lasts until you quit. \(keepsOld)
           """,
         buttons: [Button("Start a New File", .saveAnyway), show])
     case .cannotRead(let reason):

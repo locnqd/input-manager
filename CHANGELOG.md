@@ -28,6 +28,6 @@ Add only the headings that you need.
 - An action that something held up is dropped if you went to another app meanwhile, or after a second at the latest.
 - Gestures work again by themselves after sleep, with another trackpad, after another user was at the Mac, and when the permission is given back.
 - A trackpad that reports nonsense or falls silent is switched off, and the panel says so. Scrolling stays free.
-- You can change the settings file by hand while the app runs. A damaged change is left alone, and the settings from before go on.
+- You can change the settings file by hand while the app runs. A damaged change is left alone, and the settings that you see in the window count.
 - The log of macOS tells afterwards what the app did, without anything you selected, searched for or opened.
 - If a search does nothing because of the clipboard or because it took too long, the panel says why.

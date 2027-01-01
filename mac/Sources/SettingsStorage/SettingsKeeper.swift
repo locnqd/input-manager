@@ -66,8 +66,9 @@ public struct SettingsKeeper: Sendable {
   }
 
   /// Takes over what somebody else wrote into the file. What the app cannot use
-  /// it leaves alone, and goes on with the settings that it has. If the file is
-  /// gone, the next change writes it again.
+  /// it leaves alone, and the settings in use go on: those from before, or the
+  /// defaults if there never was a usable file. If the file is gone, the next
+  /// change writes it again.
   public mutating func look() {
     let (contents, data) = file.look()
     if contents != .nothing, data != nil, data == known { return }
