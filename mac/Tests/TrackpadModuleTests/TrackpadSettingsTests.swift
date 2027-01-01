@@ -107,6 +107,19 @@ struct TrackpadSettingsTests {
     #expect(TrackpadSettings.unusable(in: TrackpadEntry().defaults) == [])
   }
 
+  /// The key alone would do something else.
+  @Test(arguments: [#"["cmd"]"#, #"["command", "hyper"]"#, #""command""#, "[1]"])
+  func aShortcutWithAnUnknownModifierDoesNothing(modifiers: String) throws {
+    let settings = TrackpadSettings(
+      try section(
+        """
+        {"three_finger_taps": {"once": {
+          "action": "custom_shortcut", "shortcut": {"key_code": 13, "modifiers": \(modifiers)}}}}
+        """))
+    #expect(settings.shortcuts.isEmpty)
+    #expect(settings.forCore.three_finger_taps.once == .none)
+  }
+
   /// A newer app may know more of them.
   @Test func anUnknownActionDoesNothingAndKeepsItsName() throws {
     var section = try section(

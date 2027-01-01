@@ -183,15 +183,15 @@ extension PanelContent.Notice {
 
   /// The good entries count, and the file stays in use.
   init(unusable: [String]) {
-    let most = 4
+    let most = unusable.count > 5 ? 4 : 5
     var names = unusable.prefix(most).map { "“\($0)”" }
     if unusable.count > most { names.append("\(unusable.count - most) more") }
     let list = names.formatted(.list(type: .and).locale(Locale(identifier: "en")))
     self.init(
       text: """
         The settings file has entries that Input Manager cannot use: \(list). The default or \
-        the nearest number allowed counts instead, and an unknown action does nothing. Before \
-        the app replaces such an entry, it keeps a copy of the file.
+        the nearest number allowed counts instead, and an unknown action or shortcut \
+        does nothing. Before the app replaces such an entry, it keeps a copy of the file.
         """,
       buttons: [Button("Show in Finder", .showSettingsFile)])
   }

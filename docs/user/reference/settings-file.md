@@ -19,7 +19,7 @@ Everything you choose is in one file. This page lists what stands in it, for who
 | A value of the wrong kind, such as `"on": "false"` or `"on": 0` instead of `"on": false` | The default counts. The good values beside it count too |
 | A number is too small or too large | The nearest one allowed counts |
 | An unknown action | That gesture does nothing. The name stays until you choose another action |
-| A shortcut with an unknown key or modifier | Without its key it does nothing. An unknown modifier is left out |
+| A shortcut with an unknown key or modifier, such as `cmd` instead of `command` | It does nothing. It stays in the file until you record another |
 | A name it does not know | It stays in the file |
 | The file is damaged at the start | It is kept beside the new one under a dated name, such as `settings 2027-01-31 18.05.09.json`. The defaults count, and the panel says so |
 | The file is damaged while the app runs | It is left alone, and the settings that you see in the window count. What you change in the window lasts until the file is in order, or until you click "Start a New File": then the damaged one gets a dated name |
@@ -28,7 +28,7 @@ Everything you choose is in one file. This page lists what stands in it, for who
 | The file is read-only or locked | The app reads it, but does not replace it by itself, also if it is damaged. The panel says so at your first change, and what you change lasts until you quit |
 | It cannot be saved, such as on a full disk | The old file stays whole. The panel says so, and what you change lasts until you quit |
 
-**The panel names every entry that the app cannot use as it is,** such as `trackpad.taps.window_ms`: those of the wrong kind, beyond their limits, or with an unknown action, key or modifier. The file stays in use. Most entries of a page are written anew when you change something there, and then a wrong value is replaced. Right before, the app keeps a copy of the file under a dated name.
+**The panel names every entry that the app cannot use as it is,** such as `trackpad.taps.window_ms`: those of the wrong kind, beyond their limits, or with an unknown action, key or modifier. If there are more than five, it shows four and how many more there are, and the [log](../explanation/what-recovers-by-itself.md#see-afterwards-what-happened) has all of them. The file stays in use. Most entries of a page are written anew when you change something there, and then a wrong value is replaced. Right before, the app keeps a copy of the file under a dated name.
 
 If the file is damaged, unreadable or from a newer app, or `app.opens_at_login` is neither `true` nor `false`, the app does not know whether you want it to open at login, so it leaves that as macOS has it.
 

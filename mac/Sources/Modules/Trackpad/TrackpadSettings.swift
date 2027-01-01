@@ -94,8 +94,8 @@ public struct TrackpadSettings: Sendable {
 // MARK: - What cannot be used
 
 extension TrackpadSettings {
-  /// Numbers beyond their limits, unknown actions, and shortcuts that are not
-  /// understood whole.
+  /// Numbers beyond their limits, unknown actions, and shortcuts with an unknown
+  /// key or modifier.
   static func unusable(in section: SettingsSection) -> [String] {
     var asWritten = GestureCore.defaultSettings
     for number in numbers { number.read(section[section: number.section], &asWritten) }
@@ -111,7 +111,7 @@ extension TrackpadSettings {
       if let action = gesture.text("action"), Action(named: action) == nil {
         found.append("\(group).\(name).action")
       }
-      if gesture.has("shortcut"), !Shortcut.isWhole(gesture[section: "shortcut"]) {
+      if gesture.has("shortcut"), Shortcut(gesture[section: "shortcut"]) == nil {
         found.append("\(group).\(name).shortcut")
       }
     }
@@ -197,24 +197,21 @@ extension Shortcut {
     ("control", .maskControl),
   ]
 
-  /// Nothing without a key.
+  /// Nothing without a key, or with a modifier that is not known: the key alone
+  /// would do something else.
   fileprivate init?(_ section: SettingsSection) {
     guard let number = section.number("key_code"), let keyCode = CGKeyCode(exactly: number) else {
       return nil
     }
+    var usual = SettingsSection()
+    usual.set("modifiers", to: [String]())
     let names = section.texts("modifiers") ?? []
+    guard section.ofAnotherKind(than: usual).isEmpty,
+      names.allSatisfy(Self.modifierNames.map(\.0).contains)
+    else { return nil }
     self.init(
       keyCode,
       CGEventFlags(Self.modifierNames.filter { names.contains($0.0) }.map(\.1)))
-  }
-
-  /// Whether nothing gets lost when it is read and written again.
-  fileprivate static func isWhole(_ section: SettingsSection) -> Bool {
-    var usual = SettingsSection()
-    usual.set("modifiers", to: [String]())
-    let known = modifierNames.map(\.0)
-    return Shortcut(section) != nil && section.ofAnotherKind(than: usual).isEmpty
-      && (section.texts("modifiers") ?? []).allSatisfy(known.contains)
   }
 
   fileprivate func write(to section: inout SettingsSection) {
