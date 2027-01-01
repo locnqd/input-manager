@@ -13,6 +13,10 @@ public actor Host {
   static let faultsCountForMs = 60_000.0
   /// How often a module that cannot start is tried again.
   static let triesAgainAfterMs = 5000.0
+  /// Right after the user granted the permission, macOS may still refuse the
+  /// scroll gate. So it is tried a few times more.
+  static let gateTries = 5
+  static let gateTriesAgainAfterMs = 2000.0
 
   private struct Slot {
     let module: any Module
@@ -61,6 +65,9 @@ public actor Host {
   private var gateOpening = 0
   private var isGateOpen = false
   private var scrollProblem: ModuleProblem?
+  /// Only there while the gate is tried again.
+  private var nextGateTry: (any HostTimer)?
+  private var gateTriesLeft = Host.gateTries
 
   /// `runAction` gets the time at which the action was due, by `clock`. It lies
   /// in the past if something held up the Host. `dropActions` is called when a
@@ -82,6 +89,12 @@ public actor Host {
     self.statusChanged = statusChanged
     self.log = log
   }
+
+  /// Nobody called `shutDown`. An open gate would stay in the way of scrolling.
+  isolated deinit {
+    for slot in slots where slot.isRunning { slot.module.stop() }
+    scrollGate?.close()
+  }
 }
 
 // MARK: - Switching on and off
@@ -94,7 +107,7 @@ extension Host {
   }
 
   public func setEnabled(_ enabled: Bool) {
-    if enabled != isEnabled { scrollProblem = nil }
+    if enabled != isEnabled { forgetScrollProblem() }
     isEnabled = enabled
     update()
   }
@@ -106,13 +119,13 @@ extension Host {
     slots[index].problem = nil
     slots[index].isTriedAgain = false
     slots[index].faultsAtMs = []
-    scrollProblem = nil
+    forgetScrollProblem()
     update()
   }
 
   /// After the scroll gate gave up.
   public func openScrollGateAgain() {
-    scrollProblem = nil
+    forgetScrollProblem()
     update()
   }
 
@@ -272,11 +285,40 @@ extension Host {
         queue.async { self.assumeIsolated { $0.hear(news, ofOpening: opening) } }
       }
       isGateOpen = true
+      gateTriesLeft = Self.gateTries
+      nextGateTry = nil
       log("scrolling: goes through the app")
     } catch {
       scrollProblem = error
       log("scrolling: \(error.message)")
+      planNextGateTry()
     }
+  }
+
+  private func planNextGateTry() {
+    gateTriesLeft -= 1
+    guard gateTriesLeft > 0 else {
+      nextGateTry = nil
+      return
+    }
+    let timer =
+      nextGateTry
+      ?? clock.makeTimer(on: queue) { [weak self] in
+        self?.assumeIsolated {
+          // Whoever closed the gate meanwhile does not want it.
+          guard $0.nextGateTry != nil else { return }
+          $0.scrollProblem = nil
+          $0.update()
+        }
+      }
+    nextGateTry = timer
+    timer.set(toMs: clock.nowMs + Self.gateTriesAgainAfterMs)
+  }
+
+  private func forgetScrollProblem() {
+    scrollProblem = nil
+    nextGateTry = nil
+    gateTriesLeft = Self.gateTries
   }
 
   private func hear(_ news: ScrollGateNews, ofOpening opening: Int) {

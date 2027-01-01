@@ -1,3 +1,4 @@
+import AppKit
 import DeveloperKit
 import Host
 import InputCore
@@ -10,6 +11,22 @@ import Testing
 /// Nobody opens the menu.
 @MainActor struct PermissionTests {
   @MainActor private final class User { var allows = true }
+
+  /// A menu keeps the main thread in a mode of its own.
+  @Test func itIsSeenAlsoWhileAMenuIsOpen() {
+    // It makes the mode of menus a common one.
+    _ = NSApplication.shared
+    let user = User()
+    user.allows = false
+    let permission = Permission(everyS: 0.02, isTrusted: { user.allows })
+    permission.check()
+    user.allows = true
+    let end = Date(timeIntervalSinceNow: 5)
+    while !permission.isGranted, Date() < end {
+      RunLoop.main.run(mode: .eventTracking, before: Date(timeIntervalSinceNow: 0.05))
+    }
+    #expect(permission.isGranted)
+  }
 
   @Test func theScrollGateFollowsThePermission() async throws {
     let user = User()
