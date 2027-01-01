@@ -1,10 +1,17 @@
 # Measurements
 
-What Input Manager costs in time, processor and memory, beside MacGesture 4.5.3.
+What Input Manager costs: processor time, delay and scrolling beside MacGesture 4.5.3, and its own memory.
 
-Input Manager should come close to MacGesture 4.5.3, not beat it. It needs more processor time for touches, and its actions come no later. Which one needs more memory was not measured in the same way for both.
+Input Manager should come close to MacGesture 4.5.3, not beat it. It needs 4 to 7 times the processor time for touches, and its actions come at most 0.2 ms later. Nobody knows which one needs more memory: it was not measured in the same way for both.
 
 All of it was measured on 2027-01-01 on one Mac with an Apple chip and macOS 27.3. Other programs were open, so the numbers differ from run to run. Nobody measured with a hand on the trackpad.
+
+| What was measured | Commit |
+|---|---|
+| Input Manager: touches, delay, scrolling | `17d5268` |
+| Input Manager before reports waited | `02d36f1` |
+| Input Manager: memory | `f4d4a59`, with a few lines added that open and close the window |
+| MacGesture 4.5.3 | `73ead68` in its own repository. Only its code for touches and scrolling ran, with stand-ins for keys, clipboard and apps |
 
 ## Processor time for touches
 
@@ -23,11 +30,14 @@ So one finger that moves all the time costs about 0.1 % of one processor core, a
 
 ## From the last finger to the action
 
-The same three runs of the recording. 37 prompts led to one action in both apps, so they can be compared. Counted is the time at which the action would begin:
+The same three runs of the recording. It holds 70 prompts, each a gesture that a person was asked to make. In 68 both apps do the same: an action in 43, and nothing in 25. In the other two, the person pinched or spread four fingers: MacGesture takes that for a swipe and closes or opens tabs, and Input Manager does nothing, [on purpose](quirks.md#where-the-app-differs-on-purpose).
+
+37 prompts led to exactly one action that could be timed in both apps. Counted is the time at which the action would begin:
 
 | | Input Manager | MacGesture 4.5.3 |
 |---|---|---|
-| A tap that waits for another one, in all but two cases | 350 to 351 ms | 371 to 373 ms |
+| A tap that waits for another one | 350 to 351 ms | 371 to 373 ms |
+| The same, but a touch follows that is no tap: two prompts | 102 to 103 and 142 to 143 ms after that touch | 124 to 125 and 164 to 165 ms |
 | A swipe, or a tap that waits for nothing | Less than 0.2 ms after the report that decides it | At that report |
 
 Over all 37, Input Manager was 0.2 ms later at most, and up to 23 ms earlier.
