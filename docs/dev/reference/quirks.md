@@ -1,26 +1,21 @@
 # Quirks
 
-The gestures behave as in MacGesture 4.5.3, also where that may surprise. This page lists those places, as candidates for a later change. The first four matter most: they happen in normal use, and can run a wrong action or a right one at the wrong time. Each has a test under the same number in `core/tests/quirks.rs`, except quirks 12 and 13, which are on the macOS side. The test for 12 is in `mac/Tests/ActionsTests/`. Quirk 13 has none: it needs the real windows of a Mac.
+The gestures behave as in MacGesture 4.5.3, also where that may surprise. This page lists those places, as candidates for a later change. Each has a test under the same number in `core/tests/quirks.rs`, except quirk 12, which is on the macOS side: its test is in `mac/Tests/ActionsTests/`.
+
+Numbers 1, 4 and 13 are not used any more. Those quirks ran a wrong action, or a right one too late, so they were changed: see [where the app differs on purpose](#where-the-app-differs-on-purpose).
 
 The examples use a window of 300 ms and these actions: four fingers, one tap: copy; two taps: refresh; three taps: nothing. Three fingers, one tap: search. A tap "ends" when its last finger is up. All times are in ms.
-
-## 1. A pinch can close or open a tab
-A swipe is judged by the middle of all fingers. In a pinch the thumb often moves less than the others, so the middle moves too. How the fingers move towards each other is not looked at.
-
-- **The hand:** pinches four fingers together, or spreads them.
-- **The app:** close tab for pinching, new tab for spreading.
-- **The threshold:** a swipe needs only 8 % of the trackpad up or down.
-
-*Example:* The thumb rests and the other three move 15 % towards it. The middle moves 11 % down: close tab. If they move 10 %, the middle moves 7.5 %, and nothing happens.
 
 ## 2. A tap that slides can close a tab
 Swipes are looked at before taps, and a swipe may be as short as a tap.
 
 - **The hand:** taps twice, quickly, and slides while the fingers are down. The trackpad may even see only one touch.
 - **The app:** close tab, and neither copy nor refresh.
-- **The threshold:** again the 8 %. A movement only has to take 10 ms to be a swipe. A tap would have to move less than 3 % and last at most 120 ms.
+- **The threshold:** a swipe needs only 8 % of the trackpad up or down, and the movement only has to take 10 ms. A tap has to move less than 3 % and last at most 120 ms.
 
-*Example:* Four fingers are down for 104 ms and slide 13 % down and 4 % to the side: close tab. A tap that waited is swallowed (quirk 11).
+*Example:* Four fingers are down for 104 ms and slide 13 % down and 4 % to the side: close tab, as soon as the first finger lifts. A tap that waited is swallowed (quirk 11).
+
+This is kept on purpose. The trackpad cannot tell a double tap that slides from a light flick, and a flick should act at once.
 
 ## 3. Three taps can do four different things
 - **The hand:** taps three times with four fingers, sometimes faster, sometimes slower.
@@ -35,16 +30,7 @@ Swipes are looked at before taps, and a swipe may be as short as a tap.
 | 88, 418, 658 | 330, 240 | Refresh | The second came too late and swallowed the first (quirk 6). The third makes two |
 | 88, 428, 768 | 340, 340 | One copy | Each came too late and swallowed the one before |
 | 88, 428, 868 | 340, 440 | Two copies | The third even landed after the window, so the second had already acted |
-| 88, 268, then all fingers lift within one report | 180 | Nothing for now | The third is lost and holds up the two before it (quirk 4) |
-
-## 4. A tap can act minutes later, in another window
-The core judges a touch when some fingers have lifted and others have not. If four fingers are there in one report and none in the next, it never comes to that. Nothing happens, for a tap or a swipe. And if a tap was waiting whether a second one follows, it goes on waiting until the next touch with three or more fingers.
-
-- **The hand:** taps twice with four fingers, and lifts them all at the same moment the second time.
-- **The app:** nothing at first. Copy comes with the next touch of three or more fingers that is no tap or swipe, such as resting fingers. That can be minutes later, and it acts in whatever window is in front then. If it is set to paste, the text lands there.
-- **The threshold:** all fingers lift within one report, about 8 ms.
-
-*Example:* One tap ends at 88. The next touch lands at 150 and is lost this way. The copy of the first tap does not come at 388. It comes when the next touch turns out not to be a tap. If the next touch is a tap or a swipe, it never comes.
+| 88, 268, then all fingers lift within one report | 180 | Nothing | The third is lost, and the two before it are dropped with it (quirk 14) |
 
 ## 5. The edge of the window is sharp
 A second tap counts if it ends up to 300 after the first one, the edge included.
@@ -57,7 +43,7 @@ A new touch stops the window from finishing. If it then turns out to be a tap th
 *Example:* The first tap ends at 88, so the window closes at 388. The next one lands at 350 and ends at 438. The result is one copy, not two.
 
 ## 7. Fingers that lift one by one still make a tap
-Only the first lift is judged. How long the others stay does not matter.
+Only the first lift is judged. How long the others stay does not matter. The tap counts when the last one is up, even if that is long after, and acts in the window that is in front then.
 
 *Example:* Four fingers land at 8. One lifts at 72, the others at 112, 152 and 192. It is a tap that ends at 192, so the copy comes at 492.
 
@@ -84,18 +70,23 @@ In the address of a search, a plus sign stands for a space. It is sent as it is.
 
 *Example:* "C++" is selected. The app opens `https://www.google.com/search?q=C++`, and Google reads "C" and two spaces.
 
-## 13. An invisible window keeps a tap from opening a link
-Which app a link belongs to is decided by the topmost window under the pointer. Some apps lay a window over the whole screen that nobody can see, and then it is always that one.
+## 14. Lifting all fingers within one report loses the gesture
+The core judges a touch when some fingers have lifted and others have not. If four fingers are there in one report and none in the next, it never comes to that. Nothing happens, for a tap or a swipe. A tap that was waiting for a second one is dropped with it: the lost touch may have been that second one, so nobody knows what you wanted.
 
-- **The hand:** taps a link in the browser with three fingers.
-- **The app:** opens nothing, and does not say why. This lasts as long as the invisible window is there.
+- **The hand:** taps or swipes, and lifts all fingers at the same moment.
+- **The app:** nothing.
+- **The threshold:** all fingers lift within one report, about 8 ms.
 
-*Example:* The Screenshot tool of macOS (`screencaptureui`) left such a window at layer 24 for hours. Quitting the app that the window belongs to helps.
+*Example:* One tap ends at 88. The next touch lands at 150 and is lost this way: no copy and no refresh.
 
 # Where the app differs on purpose
 
 | Situation | MacGesture 4.5.3 | Input Manager |
 |---|---|---|
+| You pinch or spread three or four fingers | The middle of the fingers often moves 8 % as well, so it counts as a swipe: "close tab" or "new tab" | Nothing. In a swipe, no finger may differ from the middle of all by more than 60 % of the way, so a real swipe does not count either if one finger goes less than about a third as far as the others. See [the limits](#limits-that-were-measured) |
+| A tap waits for a second one, and then a touch is lost (quirk 14) | The tap waits until the next touch with three or more fingers, and can act minutes later in another window | The tap is dropped |
+| A tap waits, and fingers then rest for more than a second after its time | The tap acts when they lift | The tap is dropped |
+| An invisible window lies over the whole screen, such as the one that the Screenshot tool can leave behind | A tap does not open links, and does not say why | The link opens, if macOS says that a click there reaches the app in front. See [what stays closed](#links-under-other-windows) |
 | The next touch lands just after the window closed, up to about 10 ms late | Its timer usually fires about 10 ms late, so the first tap is often lost | Decides by the times of the touches: both taps count |
 | A touch lasts exactly 120 ms, which is common, since trackpads report every 8 ms | Rounding decides, so it depends on how long the Mac has been running. More often than not it is a tap | Always a tap |
 | A second tap ends exactly on the edge of the window, or a swipe takes exactly 3 seconds | The time of its own timer and rounding decide | The edge always counts |
@@ -107,3 +98,24 @@ Which app a link belongs to is decided by the topmost window under the pointer. 
 | Something holds up an action for more than a second, or until you are in another app | The action comes late, in whatever window is in front then | The action is dropped |
 | Something on the clipboard cannot be read when a search begins | Searches, and gives the rest back | Does not search, leaves the clipboard alone, and says why |
 | 4-finger gestures only in browsers | Fixed when the app is built, not a setting | Not offered: they work in every app |
+
+## Limits that were measured
+
+They come from recorded touches of one person, 24 of them swipes. The recordings are not in the repository.
+
+| Limit | On the one side | On the other side |
+|---|---|---|
+| In a swipe, no finger differs by more than 0.6 of the way | Swipes: up to 0.26 | Pinching and spreading: 1.76 and more. With the thumb at rest it is 1, worked out and not recorded |
+| In a tap, no finger differs by 8 % of the trackpad or more | Taps: up to 3.3 % | The shortest pinch took 792 ms, far longer than a tap |
+
+## Links under other windows
+
+macOS lists which windows lie on top of each other, but not which of them can be seen. So the app passes over a window only if all of this is true:
+
+- It lies above the normal windows, like a menu or a panel does.
+- It covers the whole screen, or is fully transparent. One that covers only a part may be a palette that you see.
+- macOS says that what is under the pointer belongs to the app in front.
+
+A window over the whole screen that you can see, but that lets clicks through, is passed over as well. A real click would reach the link behind it too.
+
+Otherwise nothing opens. So an invisible window over a *part* of the screen still keeps links from opening.

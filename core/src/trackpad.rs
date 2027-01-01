@@ -88,6 +88,12 @@ impl Trackpad {
                     self.run_taps(taps, commands);
                 }
             }
+            Some(Moment::Lost) => {
+                self.check.count_good_touch();
+                // It may have been the second tap. The first alone would do
+                // something else than the user wanted.
+                self.taps.cancel();
+            }
             None => {}
         }
     }

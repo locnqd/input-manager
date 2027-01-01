@@ -15,6 +15,10 @@ public actor Host {
   static let triesAgainAfterMs = 5000.0
   /// A trackpad that fell silent so often within `faultsCountForMs` is broken.
   static let mostSilences = 3
+  /// So often within `faultsCountForMs` a module is started anew because devices
+  /// came or went. After that it waits. Otherwise a Mac that names its trackpads
+  /// differently each time would end every touch.
+  static let mostDeviceChanges = 10
   /// Right after the user granted the permission, macOS may still refuse the
   /// scroll gate. So it is tried a few times more.
   static let gateTries = 5
@@ -39,6 +43,7 @@ public actor Host {
     var silencesAtMs: [Double] = []
     /// When to look for other devices, the next time first.
     var looksAtMs: [Double] = []
+    var deviceChangesAtMs: [Double] = []
   }
 
   nonisolated let queue = DispatchSerialQueue(label: "Host", qos: .userInteractive)
@@ -178,7 +183,10 @@ extension Host {
   private func openAllAnew() {
     log("opening all devices anew")
     isAsleep = false
-    for index in slots.indices { stop(index) }
+    for index in slots.indices {
+      stop(index)
+      slots[index].deviceChangesAtMs = []
+    }
     // It could not be opened. Maybe it can now.
     if scrollProblem != nil, gateTriesLeft < Self.gateTries { forgetScrollProblem() }
     update()
@@ -326,6 +334,13 @@ extension Host {
     for index in slots.indices where slots[index].looksAtMs.contains(where: { $0 <= now }) {
       slots[index].looksAtMs.removeAll { $0 <= now }
       guard slots[index].module.hasOtherDevices() else { continue }
+      slots[index].deviceChangesAtMs.removeAll { now - $0 > Self.faultsCountForMs }
+      if slots[index].deviceChangesAtMs.count >= Self.mostDeviceChanges {
+        log("\(slots[index].module.id): devices come and go too often, looking again later")
+        slots[index].looksAtMs = [slots[index].deviceChangesAtMs[0] + Self.faultsCountForMs + 1]
+        continue
+      }
+      slots[index].deviceChangesAtMs.append(now)
       log("\(slots[index].module.id): devices came or went")
       stop(index)
       update()

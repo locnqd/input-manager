@@ -30,9 +30,11 @@ The verdict is one of three:
 
 | Verdict | When, with the default settings |
 |---|---|
-| Swipe | At least 8 % of the trackpad up or down, and at least 1.5 times as far as to the side |
+| Swipe | At least 8 % of the trackpad up or down, at least 1.5 times as far as to the side, and all fingers the same way together |
 | Tap | Longer than 20 ms, at most 120 ms, and moved less than 3 % |
-| Neither | Everything else, such as resting fingers |
+| Neither | Everything else, such as resting fingers or a pinch |
+
+A swipe wins over a tap, however short it is: see [quirk 2](../reference/quirks.md#2-a-tap-that-slides-can-close-a-tab).
 
 ## Why a tap sometimes waits
 

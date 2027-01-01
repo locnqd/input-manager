@@ -71,7 +71,7 @@ struct TrackpadPage: View {
       gesture, action: settings.core[dynamicMember: action],
       shortcut: settings.shortcuts[dynamicMember: \.[gesture]],
       caution: gesture == .swipe(fingers: 4, isUp: false)
-        ? "Also acts when you pinch with 4 fingers." : nil)
+        ? "Also acts when your fingers slide during a quick double tap." : nil)
   }
 
   /// The page shows parts of the trackpad in percent.

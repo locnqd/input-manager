@@ -5,6 +5,10 @@ use crate::clock::{at_least, at_most};
 /// Three taps are the most, so nothing is left to wait for.
 const MOST_TAPS: u8 = 3;
 
+/// Taps that waited this much too long are dropped: the user is somewhere else
+/// by then.
+const TOO_LATE_MS: f64 = 1000.0;
+
 /// So many taps in a row, and it is certain that no more follow.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub(crate) struct Taps {
@@ -72,10 +76,11 @@ impl TapSequence {
         self.finish_if_due(now)
     }
 
-    /// Returns the taps if their window is closed.
+    /// Returns the taps if their window is closed, but not if that was long ago.
     pub(crate) fn finish_if_due(&mut self, now: f64) -> Option<Taps> {
         self.waiting
             .take_if(|w| !w.paused && at_least(now, w.due_at))
+            .filter(|w| at_most(now, w.due_at + TOO_LATE_MS))
             .map(|w| w.taps)
     }
 

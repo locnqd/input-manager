@@ -9,7 +9,8 @@ Input Manager is meant to run for weeks without you looking after it. This page 
 | What happens | What the app does |
 |---|---|
 | The Mac sleeps and wakes | It closes everything before, and opens it anew on waking. Gestures work again at once |
-| A trackpad comes, goes or is replaced | It opens the trackpads that are there, a few seconds later at the most |
+| The Mac wakes, but does not tell the app | All stays closed, and the icon is pale. Open the panel or switch anything, and gestures work again |
+| A trackpad comes, goes or is replaced | It opens the trackpads that are there, a few seconds later at the most. After ten changes within a minute, it takes up to a minute |
 | There is no trackpad | It waits for one. The panel says "No trackpad found" |
 | Another user takes over the Mac | It closes everything until you are back |
 | You take the permission away | It notices within a few seconds, and stops all gestures |
@@ -42,7 +43,7 @@ Switching off stops here on purpose. An app that goes on with data it does not u
 The app writes into the log of macOS: starts and ends, sleep, the permission, trackpads, faults, and each gesture with the name of its action. It never writes what you select, search for or copy, nor which link or app you use. This shows the last hour:
 
 ```shell
-log show --last 1h --predicate 'subsystem == "io.github.locnqd.input-manager"'
+/usr/bin/log show --last 1h --predicate 'subsystem == "io.github.locnqd.input-manager"'
 ```
 
 macOS keeps it for some days. Whoever is an administrator of this Mac can read it.

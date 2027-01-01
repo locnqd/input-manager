@@ -133,6 +133,44 @@ struct SecondTryTests {
   }
 }
 
+/// A Mac could name its trackpads differently each time it is asked.
+struct DevicesThatAlwaysChangeTests {
+  private final class Changing: Module {
+    final class Count: Sendable { let starts = Mutex(0) }
+    let id = "changing"
+    let title = "Changing"
+    private let count: Count
+    init(_ count: Count) { self.count = count }
+    func start(sending _: @escaping @Sendable (ModuleEvent) -> Void) throws(ModuleProblem) {
+      count.starts.withLock { $0 += 1 }
+    }
+    func stop() {}
+    func hasOtherDevices() -> Bool { true }
+  }
+
+  @Test func theyAreOpenedAnewOnlyTenTimesAMinute() async {
+    let bench = Bench()
+    let count = Changing.Count()
+    await bench.host.register(Changing(count))
+    await bench.host.setEnabled(true)
+    func starts(byMs ms: Double) -> Int {
+      while let next = bench.clock.ringsAtMs, next <= ms { bench.clock.advance(toMs: next) }
+      bench.clock.advance(toMs: ms)
+      return count.starts.withLock { $0 }
+    }
+    let startMs = bench.clock.nowMs
+    #expect(starts(byMs: startMs + 60_000) == 11)
+    #expect(bench.status?.modules.first?.problem == nil, "what is open stays open")
+    // Nothing is missed for good.
+    #expect(starts(byMs: startMs + 120_000) == 21)
+    // "Restart" does not have to wait.
+    #expect(starts(byMs: startMs + 130_000) == 31)
+    bench.host.restartModules()
+    bench.host.settle()
+    #expect(starts(byMs: startMs + 131_000) > 32)
+  }
+}
+
 /// What the action queue needs to know, so that nothing comes out late.
 struct LateActionTests {
   @Test func anActionSaysWhenItWasDue() async {

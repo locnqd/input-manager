@@ -29,6 +29,10 @@ pub(crate) struct Touch {
     pub(crate) way: Option<Point>,
     /// The longest distance from the landing place at any time.
     pub(crate) furthest: f32,
+    /// How much further or less far than their middle one of the fingers went,
+    /// at the most. About 0 if they all went the same way together, large if
+    /// they moved apart or towards each other.
+    pub(crate) apart: f32,
 }
 
 /// Something worth telling happened.
@@ -40,6 +44,9 @@ pub(crate) enum Moment {
     Ended(Touch),
     /// No finger is left.
     Released,
+    /// No finger is left, and all lifted within one report. So nobody can say
+    /// what the touch was.
+    Lost,
 }
 
 #[derive(Debug)]
@@ -62,6 +69,9 @@ struct Hand {
     landed_at: f64,
     start: Option<Point>,
     last: Option<Point>,
+    /// The single fingers, where they landed and where they are now.
+    each_at_start: Vec<Point>,
+    each_at_last: Vec<Point>,
     furthest: f32,
     /// First and last report away from the landing place.
     moved: Option<(f64, f64)>,
@@ -82,8 +92,11 @@ impl TouchTracker {
 
     pub(crate) fn follow(&mut self, now: f64, fingers: u8, points: &[Point]) -> Option<Moment> {
         if fingers == 0 {
-            self.state = State::Waiting;
-            return Some(Moment::Released);
+            let before = std::mem::replace(&mut self.state, State::Waiting);
+            return Some(match before {
+                State::Down(_) => Moment::Lost,
+                State::Waiting | State::Over => Moment::Released,
+            });
         }
         match &mut self.state {
             State::Waiting if fingers >= FEWEST_FINGERS => {
@@ -117,6 +130,8 @@ impl Hand {
             landed_at: now,
             start: middle,
             last: middle,
+            each_at_start: on_the_pad(points).collect(),
+            each_at_last: on_the_pad(points).collect(),
             furthest: 0.0,
             moved: None,
         }
@@ -127,6 +142,11 @@ impl Hand {
             return;
         };
         self.last = Some(here);
+        // Without all of them nobody can say who is missing.
+        if on_the_pad(points).count() == self.each_at_start.len() {
+            self.each_at_last.clear();
+            self.each_at_last.extend(on_the_pad(points));
+        }
         let distance = way(start, here).length();
         self.furthest = self.furthest.max(distance);
         if distance >= movement_begins_at {
@@ -142,6 +162,7 @@ impl Hand {
             moved_for_ms: self.moved.map(|(first, last)| last - first),
             way: self.start.zip(self.last).map(|(from, to)| way(from, to)),
             furthest: self.furthest,
+            apart: apart(&self.each_at_start, &self.each_at_last),
         }
     }
 }
@@ -159,12 +180,41 @@ fn way(from: Point, to: Point) -> Point {
     }
 }
 
-/// The average position, leaving out fingers that are beyond the edge.
+/// How far the finger that differs the most is from going the way of all.
+///
+/// A trackpad need not name the fingers in the same order each time. So the
+/// lowest finger at the start is compared with the lowest at the end, and so on,
+/// and the same from left to right.
+fn apart(from: &[Point], to: &[Point]) -> f32 {
+    let along = |position: fn(&Point) -> f32| {
+        let sorted = |points: &[Point]| {
+            let mut all: Vec<f32> = points.iter().map(position).collect();
+            all.sort_by(f32::total_cmp);
+            all
+        };
+        let ways: Vec<f32> = sorted(to)
+            .iter()
+            .zip(sorted(from))
+            .map(|(to, from)| to - from)
+            .collect();
+        let middle = ways.iter().sum::<f32>() / ways.len() as f32;
+        let differs = ways.iter().map(|way| (way - middle).abs());
+        differs.fold(0.0, f32::max)
+    };
+    along(|p| p.x).max(along(|p| p.y))
+}
+
+/// Leaves out fingers that are beyond the edge.
+fn on_the_pad(points: &[Point]) -> impl Iterator<Item = Point> {
+    let is_on = |p: &Point| (0.0..=1.0).contains(&p.x) && (0.0..=1.0).contains(&p.y);
+    points.iter().copied().filter(is_on)
+}
+
+/// The average position of the fingers on the trackpad.
 fn middle(points: &[Point]) -> Option<Point> {
-    let on_the_pad = |p: &&Point| (0.0..=1.0).contains(&p.x) && (0.0..=1.0).contains(&p.y);
     let mut count = 0.0;
     let mut sum = Point { x: 0.0, y: 0.0 };
-    for point in points.iter().filter(on_the_pad) {
+    for point in on_the_pad(points) {
         sum.x += point.x;
         sum.y += point.y;
         count += 1.0;

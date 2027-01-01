@@ -51,6 +51,14 @@ private final class Day {
   enum Event: CaseIterable {
     case sleep, wake, permission, notice, trackpad, otherTrackpad, user, silence
     case enabled, module, action, wheel, goodFile, brokenFile
+
+    /// Who opens the panel or switches anything is at the Mac, so it is awake.
+    var showsTheUser: Bool {
+      switch self {
+      case .sleep, .wake, .permission, .trackpad, .otherTrackpad, .user, .silence: false
+      case .notice, .enabled, .module, .action, .wheel, .goodFile, .brokenFile: true
+      }
+    }
   }
 
   /// What is known about one of the two trackpads.
@@ -234,6 +242,14 @@ private final class Day {
 
   /// Whether it ends all that was going on.
   private func act(_ event: Event) -> Bool {
+    let isNews = carryOut(event)
+    guard isAsleep, event.showsTheUser else { return isNews }
+    isAsleep = false
+    counts["woken by the user", default: 0] += 1
+    return true
+  }
+
+  private func carryOut(_ event: Event) -> Bool {
     let (before, hadPermission) = (bench.model.settings, bench.model.hasPermission)
     switch event {
     case .sleep:
@@ -314,8 +330,11 @@ private final class Day {
     return true
   }
 
+  /// The user opens the panel. While the Mac sleeps, this is rare.
   private func notice() {
+    guard !isAsleep || oneIn(4) else { return }
     bench.model.lookAgain()
+    isAsleep = false
     bench.settleAll()
   }
 
@@ -450,7 +469,8 @@ private final class Day {
     // Only if it slept: waking up opens all trackpads anew, which would hide one
     // that was missed.
     if isAway { bench.model.setAway(false) }
-    if isAsleep { bench.model.macWokeUp() }
+    // macOS does not always tell.
+    if isAsleep { if oneIn(2) { bench.model.macWokeUp() } else { bench.model.lookAgain() } }
     (isAllowed, isAway, isAsleep) = (true, false, false)
     calmDown()
     await checkState()

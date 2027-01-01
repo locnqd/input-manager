@@ -22,6 +22,8 @@ final class FakeDesktop: Desktop, @unchecked Sendable {
   var linkTakesMs = 0.0
   /// How long the browser takes to refuse a link.
   var refusingTakesMs = 0.0
+  /// Each look at the window under the pointer, and how long it takes.
+  var looksTakeMs: [Double] = []
   var afterLink: @Sendable () -> Void = {}
   /// Another app is in front from then on.
   var leavesAtMs = Double.infinity
@@ -70,7 +72,8 @@ final class FakeDesktop: Desktop, @unchecked Sendable {
     failed()
   }
   func frontApp(at point: CGPoint) -> FrontApp? {
-    point == pointer && !isAway(atMs: nowMs) ? app : nil
+    if !looksTakeMs.isEmpty { sleep(ms: looksTakeMs.removeFirst()) }
+    return point == pointer && !isAway(atMs: nowMs) ? app : nil
   }
   func link(at point: CGPoint, in _: FrontApp, while _: () -> Bool) -> Link? {
     sleep(ms: linkTakesMs)

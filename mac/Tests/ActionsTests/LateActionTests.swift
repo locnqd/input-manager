@@ -296,6 +296,26 @@ struct RefusedLinkTests {
   }
 }
 
+/// Before a link opens, macOS is asked which window gets the click.
+struct SlowLookTests {
+  /// The search, the link that is refused, and then nothing.
+  @Test(arguments: [([0, 2000.0], true, 2), ([0, 0, 2000], false, 3)])
+  func nothingIsClickedOrOpenedAfterIt(looksTakeMs: [Double], opensLinks: Bool, inputs: Int) {
+    let browser = FrontApp(processID: 1, bundleURL: nil, isBrowser: true, isChromium: false)
+    let link = Link(url: URL(string: "https://example.com/a"))
+    let desktop = FakeDesktop(app: browser, link: link, opensLinks: opensLinks)
+    desktop.looksTakeMs = looksTakeMs
+    let problem = Mutex<SearchProblem?>(nil)
+    let queue = ActionQueue(
+      desktop: desktop, searchEnded: { ended in problem.withLock { $0 = ended } })
+    queue.run(.searchGoogle, for: gesture, dueAtMs: 0)
+    queue.settle()
+    queue.settle()
+    #expect(desktop.log.count == inputs)
+    #expect(problem.withLock { $0 } == .tookTooLong)
+  }
+}
+
 struct LinkFinderTests {
   @Test func everyQuestionToAnAppHasALimit() {
     #expect(AnswerLimit.isSet)

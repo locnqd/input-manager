@@ -26,6 +26,8 @@ final class AppModel {
   private(set) var loginState: LoginState
   /// Why macOS refused to change it.
   private(set) var loginProblem: String?
+  /// macOS said that the Mac goes to sleep, and nothing since. All is closed.
+  private(set) var isAsleep = false
   /// It runs in a moment.
   private(set) var actionOnTrial: Action?
   @ObservationIgnored private var trial: Task<Void, Never>?
@@ -124,7 +126,7 @@ final class AppModel {
 extension AppModel {
   var panel: PanelContent {
     PanelContent(
-      isEnabled: settings.isEnabled, hasPermission: hasPermission,
+      isEnabled: settings.isEnabled, hasPermission: hasPermission, isAsleep: isAsleep,
       searchProblem: searchTrouble.problem, modules: status.modules,
       scrollProblem: status.scrollProblem, startNews: startNews, trouble: keeper.trouble)
   }
@@ -135,8 +137,10 @@ extension AppModel {
   /// The user should see the panel without asking for it.
   var hasStartNews: Bool { startNews != nil || keeper.trouble != nil }
 
-  /// What the app knows only when it looks.
+  /// The user opened the panel or the window. This is what the app knows only
+  /// when it looks.
   func lookAgain() {
+    userIsHere()
     permission.check()
     loginState = loginItem.state
     lookAtFile()
@@ -171,6 +175,7 @@ extension AppModel {
 
   /// Counts at once and is saved at once.
   func change(_ edit: (inout AppSettings) -> Void) {
+    userIsHere()
     // First what stands in the file by now.
     lookAtFile()
     let before = (settings, keeper.trouble)
@@ -230,6 +235,7 @@ extension AppModel {
   }
 
   func obey(_ command: PanelCommand) {
+    userIsHere()
     switch command {
     case .setEnabled(let isOn): change { $0.isEnabled = isOn }
     case .setModule(let id, let isOn): change { $0.setModule(id, isOn: isOn) }
@@ -252,7 +258,7 @@ extension AppModel {
     let givenUp = status.modules.filter { $0.isOn && $0.problem != nil }.map(\.id)
     Task {
       for id in givenUp { await host.setModule(id, isOn: true) }
-      host.restartModules()
+      openAllAnew()
     }
   }
 
@@ -306,12 +312,25 @@ extension AppModel {
   func macFallsAsleep() {
     log("the Mac goes to sleep")
     dropWaiting()
+    isAsleep = true
     host.fallAsleep()
   }
 
   /// The trackpads may be others now.
   func macWokeUp() {
     log("the Mac woke up")
+    openAllAnew()
+  }
+
+  /// macOS may forget to tell of waking up. Whoever clicks proves it.
+  private func userIsHere() {
+    guard isAsleep else { return }
+    log("the Mac is awake, but macOS did not tell")
+    openAllAnew()
+  }
+
+  private func openAllAnew() {
+    isAsleep = false
     host.restartModules()
   }
 

@@ -8,15 +8,24 @@ struct LinkOpener: Sendable {
   let inBackground: Bool
   let click: @Sendable (CGPoint, CGEventFlags) -> Void
   /// Runs something as an action of its own, if it is still wanted then.
-  let later: @Sendable (@escaping @Sendable () -> Void) -> Void
+  let later: @Sendable (@escaping @Sendable () -> Permit.Refusal?) -> Void
 
   /// Says so if it had to give up on the way.
   func openLink(at point: CGPoint) -> Permit.Refusal? {
     guard let app = desktop.frontApp(at: point) else { return permit.refusal }
     let link = desktop.link(at: point, in: app, while: { permit.mayStart })
-    // Looking for it can take long, and the user goes on meanwhile.
+    guard let link else { return permit.refusal }
+    return ifStillWanted(at: point, in: app) { open(link, at: point, in: app) }
+  }
+
+  /// Looking for the link can take long, and the user goes on meanwhile. Asking
+  /// which window is there can take a moment too, so the permit comes last.
+  private func ifStillWanted(
+    at point: CGPoint, in app: FrontApp, _ act: () -> Void
+  ) -> Permit.Refusal? {
+    let isThere = desktop.frontApp(at: point) == app
     if let refusal = permit.refusal { return refusal }
-    if let link, desktop.frontApp(at: point) == app { open(link, at: point, in: app) }
+    if isThere { act() }
     return nil
   }
 
@@ -36,7 +45,7 @@ struct LinkOpener: Sendable {
       clickLink(at: point)
     case (true, false):
       desktop.open(url, in: app) {
-        later { if desktop.frontApp(at: point) == app { clickLink(at: point) } }
+        later { ifStillWanted(at: point, in: app) { clickLink(at: point) } }
       }
     }
   }

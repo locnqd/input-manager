@@ -38,7 +38,7 @@ Run them in the top folder.
 | New thing | Goes in |
 |---|---|
 | Reasoning for a module | One file in `core/src/`, with its steps in a folder of the same name, as `trackpad.rs` and `trackpad/` |
-| Test of a gesture | `core/tests/`: `gestures.rs` for what should happen, `quirks.rs` for what may surprise, `broken_input.rs` for wrong data, `scrolling.rs` |
+| Test of a gesture | `core/tests/`: `gestures.rs` for what should happen, `quirks.rs` for what may surprise, `not_as_in_macgesture.rs` for what differs on purpose, `broken_input.rs` for wrong data, `scrolling.rs` |
 | Tool for developers | `core/examples/` in Rust, `mac/Developer/` in Swift |
 | Swift code | `mac/Sources/`, one folder per target, listed in `mac/Package.swift` |
 | Module for a device | `mac/Sources/Modules/`, with its page and its settings, and one line in `mac/Sources/App/AllModules.swift` |

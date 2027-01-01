@@ -48,16 +48,19 @@ struct TestWindow: Sendable {
     guard let app = NSWorkspace.shared.frontmostApplication,
       app.bundleIdentifier == Self.textEdit
     else { return "TextEdit is not in front" }
-    let element = AXUIElementCreateApplication(app.processIdentifier)
-    guard let focused = Self.element(kAXFocusedWindowAttribute, of: element),
-      isTestFile(Self.document(of: focused))
-    else { return "the test window is not in front" }
+    guard isInFront(of: app) else { return "the test window is not in front" }
     // The keys go where the whole system says the focus is.
     guard
       let holder = Self.element(kAXFocusedUIElementAttribute, of: AXUIElementCreateSystemWide()),
       Self.processID(of: holder) == app.processIdentifier
     else { return "the focus is somewhere else" }
     return nil
+  }
+
+  private func isInFront(of app: NSRunningApplication) -> Bool {
+    let element = AXUIElementCreateApplication(app.processIdentifier)
+    return Self.element(kAXFocusedWindowAttribute, of: element)
+      .map { isTestFile(Self.document(of: $0)) } ?? false
   }
 
   /// What stands in the window.
@@ -124,6 +127,8 @@ struct TestWindow: Sendable {
 
   private func save(in app: NSRunningApplication) {
     guard let text, text != saved, let save = Self.saveItem(of: app) else { return }
+    // "Save" means the window in front, which may be another one by now.
+    guard isInFront(of: app) else { return }
     AXUIElementPerformAction(save, kAXPressAction as CFString)
     Self.wait(atMostS: 2) { text == saved }
   }

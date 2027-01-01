@@ -49,6 +49,42 @@ import Testing
     #expect(bench.finish().isEmpty)
   }
 
+  // MARK: Sleep
+
+  /// macOS tells that the Mac goes to sleep, but not that it woke up.
+  @Test(arguments: ["panel", "switch", "button"])
+  func whoeverClicksProvesThatTheMacIsAwake(what: String) async throws {
+    let bench = await ModelBench.running()
+    try await wait { bench.model.panel.isActive }
+    bench.model.macFallsAsleep()
+    #expect(!bench.touches.isOpen && !bench.model.panel.isActive)
+    switch what {
+    case "panel": bench.model.lookAgain()
+    case "switch": bench.model.change { $0.opensLinksInBackground.toggle() }
+    default: bench.model.obey(.tryScrollingAgain)
+    }
+    bench.settle()
+    #expect(bench.touches.isOpen)
+    try await wait { bench.model.panel.isActive }
+    bench.swipeUp(atMs: 21_000)
+    #expect(bench.finish() == newTab)
+  }
+
+  /// The app looks at the permission and at the file by itself, also in the
+  /// moments between the notice and the sleep.
+  @Test func whatHappensWithoutTheUserWakesNothing() async throws {
+    let bench = await ModelBench.running()
+    bench.model.macFallsAsleep()
+    bench.allow(false)
+    bench.allow(true)
+    try text(bench).replacing("new_tab", with: "refresh_page")
+      .write(to: file(bench), atomically: true, encoding: .utf8)
+    try await wait { bench.logLines.contains { $0.contains("somebody changed it") } }
+    bench.settle()
+    #expect(!bench.touches.isOpen && !bench.scrolling.isOpen && bench.model.isAsleep)
+    bench.model.shutDown()
+  }
+
   // MARK: The settings file
 
   private func text(_ bench: ModelBench) throws -> String {
