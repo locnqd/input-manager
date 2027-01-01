@@ -1,6 +1,5 @@
 import DeveloperKit
 import Foundation
-import Host
 import InputCore
 import ModuleKit
 import MouseModule
@@ -10,6 +9,7 @@ import Synchronization
 import TrackpadModule
 
 @testable import Actions
+@testable import Host
 @testable import InputManager
 @testable import SettingsStorage
 
@@ -31,6 +31,8 @@ final class ModelBench {
   let testFolder: TestFolder
   var folder: URL { testFolder.url }
   let model: AppModel
+  /// As in the app, touch reports that change nothing may wait for a while.
+  var letsReportsWait = false
   private let user: User
   private let log = Log()
   /// What the app wrote into its log.
@@ -102,7 +104,11 @@ final class ModelBench {
     let points = (0..<fingers).map { Point(x: 0.3 + Float($0) * 0.1, y: 0.4 + up) }
     touches.touch(
       TouchReport(atMs: atMs, device: trackpad, fingers: Int32(fingers), points: points))
-    model.host.settle()
+    settleHost()
+  }
+
+  private func settleHost() {
+    if letsReportsWait { model.host.queue.sync {} } else { model.host.settle() }
   }
 
   func swipeUp(atMs: Double, on trackpad: UInt64 = 1) {
@@ -120,8 +126,8 @@ final class ModelBench {
 
   /// Twice, as a module that starts tells the Host what it needs.
   func settle() {
-    model.host.settle()
-    model.host.settle()
+    settleHost()
+    settleHost()
   }
 
   /// What the actions have done, once all are over.

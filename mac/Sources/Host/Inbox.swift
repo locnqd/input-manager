@@ -1,7 +1,6 @@
 import Synchronization
 
-/// What the modules sent and the Host has not taken yet, in the order in which
-/// it came.
+/// What was sent to the Host and not taken yet, in the order in which it came.
 ///
 /// Calling the Host wakes its thread, which costs far more than all the work on
 /// one touch report. While the same fingers only move, nothing can happen: a tap
@@ -9,11 +8,15 @@ import Synchronization
 /// one that matters, and the Host then takes all of them, each with its own time.
 final class Inbox: Sendable {
   struct Letter: Sendable {
-    var event: ModuleEvent
-    /// The module it is from, and which run of it.
-    var sender: Int
-    var run: Int
+    var content: Content
     var arrivedAtMs: Double
+  }
+
+  enum Content: Sendable {
+    /// With the module it is from, and which run of it.
+    case event(ModuleEvent, sender: Int, run: Int)
+    case settings(HostSettings)
+    case openAllAnew
   }
 
   /// About 80 ms. Far below the second after which a trackpad counts as silent.
@@ -21,6 +24,8 @@ final class Inbox: Sendable {
 
   private struct Fingers: Equatable {
     var sender: Int
+    /// A module that was started anew does not know what lay there before.
+    var run: Int
     var device: UInt64
     var count: Int32
   }
@@ -38,8 +43,9 @@ final class Inbox: Sendable {
     contents.withLock { contents in
       contents.letters.append(letter)
       var fingers: Fingers?
-      if case .touch(let report) = letter.event {
-        fingers = Fingers(sender: letter.sender, device: report.device, count: report.fingers)
+      if case .event(.touch(let report), let sender, let run) = letter.content {
+        fingers = Fingers(
+          sender: sender, run: run, device: report.device, count: report.fingers)
       }
       let canWait = fingers != nil && fingers == contents.latest
       contents.latest = fingers
@@ -49,6 +55,11 @@ final class Inbox: Sendable {
       contents.isHostCalled = true
       return true
     }
+  }
+
+  /// The next report calls the Host, whatever it is.
+  func callAtTheNext() {
+    contents.withLock { $0.latest = nil }
   }
 
   func takeAll() -> [Letter] {

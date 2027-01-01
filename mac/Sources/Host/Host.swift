@@ -157,7 +157,7 @@ extension Host {
   /// begun leads to nothing: scrolling is free, and what waits is dropped. The
   /// changes are made in the order of the calls.
   public nonisolated func change(to settings: HostSettings) {
-    queue.async { self.assumeIsolated { $0.take(settings) } }
+    send(.settings(settings))
   }
 
   private func take(_ settings: HostSettings) {
@@ -178,7 +178,7 @@ extension Host {
 
   /// Opens all devices anew, such as after the Mac slept.
   public nonisolated func restartModules() {
-    queue.async { self.assumeIsolated { $0.openAllAnew() } }
+    send(.openAllAnew)
   }
 
   private func openAllAnew() {
@@ -199,6 +199,7 @@ extension Host {
   public nonisolated func setAway(_ isAway: Bool) {
     queue.sync {
       assumeIsolated {
+        $0.takeLetters()
         $0.isAway = isAway
         $0.log(isAway ? "another user is at the Mac" : "the user is back")
         $0.update()
@@ -212,6 +213,7 @@ extension Host {
   public nonisolated func fallAsleep() {
     queue.sync {
       assumeIsolated {
+        $0.takeLetters()
         $0.isAsleep = true
         $0.update()
       }
@@ -437,24 +439,37 @@ extension Host {
 // MARK: - From an event to its commands
 
 extension Host {
-  /// Called by the modules, from any thread. The inbox keeps the order.
+  /// Called by the modules, from any thread.
   private nonisolated func receive(_ event: ModuleEvent, from index: Int, run: Int) {
-    let letter = Inbox.Letter(event: event, sender: index, run: run, arrivedAtMs: clock.nowMs)
-    guard inbox.put(letter) else { return }
+    send(.event(event, sender: index, run: run))
+  }
+
+  /// The inbox keeps the order, also between touches and new settings.
+  private nonisolated func send(_ content: Inbox.Content) {
+    guard inbox.put(Inbox.Letter(content: content, arrivedAtMs: clock.nowMs)) else { return }
     queue.async { self.assumeIsolated { $0.takeLetters() } }
   }
 
-  /// Comes before anything that a timer does: what arrived earlier counts first.
+  /// Comes before anything else that the Host does, such as for a timer: what
+  /// arrived earlier counts first.
   private func takeLetters() {
     for letter in inbox.takeAll() { handle(letter) }
   }
 
   private func handle(_ letter: Inbox.Letter) {
-    let index = letter.sender
-    guard slots[index].isRunning, slots[index].run == letter.run else { return }
-    switch letter.event {
+    switch letter.content {
+    case .event(let event, let sender, let run):
+      guard slots[sender].isRunning, slots[sender].run == run else { return }
+      handle(event, from: sender, arrivedAtMs: letter.arrivedAtMs)
+    case .settings(let settings): take(settings)
+    case .openAllAnew: openAllAnew()
+    }
+  }
+
+  private func handle(_ event: ModuleEvent, from index: Int, arrivedAtMs: Double) {
+    switch event {
     case .touch(let report):
-      let isLet = touches.lets(report, from: index, nowMs: letter.arrivedAtMs)
+      let isLet = touches.lets(report, from: index, nowMs: arrivedAtMs)
       if report.fingers == 0 || silenceCheck == nil { planSilenceCheck() }
       guard isLet else { return }
       wakeCore(untilMs: report.atMs)
@@ -598,5 +613,7 @@ extension Host {
     wakeAtMs = nil
     timer = nil
     silenceCheck = nil
+    // The next report sets the check for silence again, so it must not wait.
+    inbox.callAtTheNext()
   }
 }
