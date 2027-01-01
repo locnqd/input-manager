@@ -19,5 +19,5 @@
 **What follows:**
 - Easier: no outside packages, short builds, and the whole border fits on two pages.
 - Harder: the two files have to be changed together. Checks catch the usual slips: both sides state the size of the shared structures and the place of each field, and a test compares the list of actions.
-- A new core knows nothing of the one before it. Whoever replaces or frees a core, after a fault, for new settings or because gestures are switched off, frees scrolling first. Otherwise it can stay blocked for good. Fingers that are down at that moment do not count until they are lifted.
+- A new core knows nothing of the one before it. Whoever replaces or frees a core, after a fault, for new settings or because gestures are switched off, frees scrolling first. Otherwise it can stay blocked for good. The new core cannot tell fingers that were already down from fingers that land. So the Host, which saw them before, keeps them from the new core until they are lifted.
 - Another language than Swift would need its own wrapper. UniFFI may be worth a new look then.

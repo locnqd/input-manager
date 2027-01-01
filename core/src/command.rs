@@ -34,7 +34,7 @@ pub enum Command {
         ms: f64,
     },
     /// Too many touch reports made no sense, so the data cannot be trusted:
-    /// three in a row, or many with good ones in between. Comes once, and again
-    /// only if the data was good for a while.
+    /// three of them, less one for each good touch in between. Comes once, and
+    /// again only after enough good touches.
     TouchDataUnusable,
 }

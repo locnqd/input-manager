@@ -20,7 +20,7 @@ In `CHANGELOG.md`, add a heading below `## Unreleased` with your number and toda
 
 Other places that hold the version number, to change as well:
 
-- `core/Cargo.toml`, then run `cargo check --manifest-path core/Cargo.toml` to bring `core/Cargo.lock` along
+- `core/Cargo.toml`, then run `cargo check --manifest-path core/Cargo.toml` to bring `core/Cargo.lock` along. The app takes its version from there
 
 ## 3. Test
 

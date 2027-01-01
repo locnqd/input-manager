@@ -8,7 +8,7 @@ import Testing
 struct GestureCoreTests {
   @Test func aTapWithFourFingersPastes() throws {
     var settings = GestureCore.defaultSettings
-    settings.four_finger_taps.once = INPUT_CORE_ACTION_PASTE
+    settings.four_finger_taps.once = .paste
     let core = try GestureCore(settings: settings)
 
     // Four fingers rest for 64 ms, lift within 16 ms, and nothing follows.
@@ -18,11 +18,11 @@ struct GestureCoreTests {
         atMs: atMs, device: 1, fingers: Int32(fingers), points: points(fingers))
     }
     #expect(commands.contains(.wake(afterMs: 350)))
-    #expect(!commands.contains(.runTapAction(INPUT_CORE_ACTION_PASTE, fingers: 4, count: 1)))
+    #expect(!commands.contains(.run(.paste, .tap(fingers: 4, count: 1))))
 
     let later = try core.wake(atMs: 1080 + 350)
-    #expect(later.first == .runTapAction(INPUT_CORE_ACTION_PASTE, fingers: 4, count: 1))
-    #expect(INPUT_CORE_ACTION_PASTE.name == "paste")
+    #expect(later.first == .run(.paste, .tap(fingers: 4, count: 1)))
+    #expect(Action.paste.name == "paste")
   }
 
   @Test func aSwipeUpBlocksScrollingAndRunsItsAction() throws {
@@ -34,8 +34,7 @@ struct GestureCoreTests {
         points: points(3, up: Float(step) * 0.02))
     }
     #expect(commands.contains(.blockScroll(.everything)))
-    let action = Command.runSwipeAction(
-      INPUT_CORE_ACTION_MISSION_CONTROL, fingers: 3, isUp: true)
+    let action = Command.run(.missionControl, .swipe(fingers: 3, isUp: true))
     #expect(!commands.contains(action))
 
     // It acts when the first finger lifts.

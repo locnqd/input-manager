@@ -1,6 +1,6 @@
 # Quirks
 
-The gestures behave as in MacGesture 4.5.3, also where that may surprise. This page lists those places, as candidates for a later change. The first four matter most: they happen in normal use, and can run a wrong action or a right one at the wrong time. Each has a test under the same number in `core/tests/quirks.rs`.
+The gestures behave as in MacGesture 4.5.3, also where that may surprise. This page lists those places, as candidates for a later change. The first four matter most: they happen in normal use, and can run a wrong action or a right one at the wrong time. Each has a test under the same number in `core/tests/quirks.rs`, except quirk 12: that one is on the macOS side, and its test is in `mac/Tests/ActionsTests/`.
 
 The examples use a window of 300 ms and these actions: four fingers, one tap: copy; two taps: refresh; three taps: nothing. Three fingers, one tap: search. A tap "ends" when its last finger is up. All times are in ms.
 
@@ -79,7 +79,12 @@ The waiting tap acts when that touch is judged, or when its window closes, which
 ## 11. A swipe or a tap with other fingers swallows the waiting tap
 *Example:* One tap with four fingers ends at 88, one with three fingers follows at 188. The result is one search and no copy.
 
-# Where the core differs on purpose
+## 12. A search for "C++" looks for "C"
+In the address of a search, a plus sign stands for a space. It is sent as it is.
+
+*Example:* "C++" is selected. The app opens `https://www.google.com/search?q=C++`, and Google reads "C" and two spaces.
+
+# Where the app differs on purpose
 
 | Situation | MacGesture 4.5.3 | Input Manager |
 |---|---|---|
@@ -88,5 +93,8 @@ The waiting tap acts when that touch is judged, or when its window closes, which
 | A second tap ends exactly on the edge of the window, or a swipe takes exactly 3 seconds | The time of its own timer and rounding decide | The edge always counts |
 | Two trackpads are touched at once | Mixes the fingers of both, which can look like a gesture nobody made | Follows the one touched first, and ignores the other until it is released |
 | A trackpad falls silent while it is touched | Scrolling can stay blocked | After 1 second the touch is forgotten and scrolling is free |
-| A report cannot be true | Leaves out positions outside the trackpad and uses the rest | Drops the whole touch, and says so if there are three in a row, or many with good ones in between. A position just beyond the edge is still only left out |
+| A report cannot be true | Leaves out positions outside the trackpad and uses the rest | Drops the whole touch, and says so if it happens three times. Each good touch in between makes up for one. A position just beyond the edge is still only left out |
+| Search, when a double tap is set too | Copies the selected text while it still waits for a second tap | Copies when the search is certain, so it can come up to 180 ms later. A double tap no longer touches the clipboard |
+| Something holds up an action for more than a second, or until you are in another app | The action comes late, in whatever window is in front then | The action is dropped |
+| Something on the clipboard cannot be read when a search begins | Searches, and gives the rest back | Does not search, leaves the clipboard alone, and says why |
 | 4-finger gestures only in browsers | Fixed when the app is built, not a setting | Not offered: they work in every app |

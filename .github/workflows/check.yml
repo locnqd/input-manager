@@ -46,3 +46,15 @@ jobs:
         run: swift format lint --strict --recursive mac
       - name: Build and test
         run: scripts/test-mac.sh
+      - name: Same actions through the Host
+        run: scripts/compare-host.sh
+      - name: The script for live tests always leaves an app in place
+        run: scripts/test-stand-in.sh
+      - name: Package, signed ad hoc
+        run: scripts/package-app.sh
+      # It has no permission here, so it only shows its menu.
+      - name: The app starts and stays
+        run: |
+          "dist/Input Manager.app/Contents/MacOS/InputManager" &
+          sleep 5
+          kill $!

@@ -2,7 +2,7 @@
 
 Input Manager is a macOS menu bar app that turns trackpad gestures into actions and tames mouse scrolling, for people who want to choose what each gesture does.
 
-Read [`docs/dev/explanation/how-touches-become-actions.md`](docs/dev/explanation/how-touches-become-actions.md) before you change `core/`.
+Read [`docs/dev/explanation/how-touches-become-actions.md`](docs/dev/explanation/how-touches-become-actions.md) before you change `core/`, and [`docs/dev/explanation/how-the-app-fits-together.md`](docs/dev/explanation/how-the-app-fits-together.md) before you change `mac/`.
 
 ## Commands
 Run them in the top folder.
@@ -12,11 +12,18 @@ Run them in the top folder.
 | Test the core | `cargo test --manifest-path core/Cargo.toml` |
 | Check the core | `cargo clippy --manifest-path core/Cargo.toml --all-targets -- --deny warnings` |
 | Build the core, then build and test the Swift side | `scripts/test-mac.sh` |
+| Build the app | `scripts/package-app.sh` |
+| Test the script that swaps the installed app | `scripts/test-stand-in.sh` |
+| Compare the Host with the core | `scripts/compare-host.sh` |
 | Format | `cargo fmt --manifest-path core/Cargo.toml` and `swift format -i --recursive mac` |
 
 ## Rules of the code
 - The core has no clock, no threads, no files and no word about macOS. Time comes in with each event.
 - Modules do not know each other. The Host stands between them and the core.
+- `Host.dropCore` is the only way to let go of a core: it frees scrolling and leaves out the touch that is going on.
+- An action may never come out late, or in an app that came to the front after the gesture. Whatever can take long asks `Permit` again before it presses, clicks or opens something.
+- Every key and click goes through `Desktop.post`. Logs never hold selected text, clipboard contents or addresses.
+- **Never run `scripts/try-live.sh`, `scripts/play-touches.sh` or `unattended-run` unless the user said yes to it this time.** They press real keys. Tests use a made-up `Desktop`.
 - No outside packages, neither in Rust nor in Swift.
 - `core/include/input_core.h` and `core/src/c_api.rs` say the same thing twice: change both together.
 - The permission the app needs is under Privacy & Security > "System & App Protection Override" (seen on macOS 27.3). The page "Accessibility" only takes assistive apps. App text and docs name the right page.
@@ -27,8 +34,9 @@ Run them in the top folder.
 |---|---|
 | Reasoning for a module | One file in `core/src/`, with its steps in a folder of the same name, as `trackpad.rs` and `trackpad/` |
 | Test of a gesture | `core/tests/`: `gestures.rs` for what should happen, `quirks.rs` for what may surprise, `broken_input.rs` for wrong data, `scrolling.rs` |
-| Tool for developers | `core/examples/` |
+| Tool for developers | `core/examples/` in Rust, `mac/Developer/` in Swift |
 | Swift code | `mac/Sources/`, one folder per target, listed in `mac/Package.swift` |
+| Module for a device | `mac/Sources/Modules/`, and one `register` line in `mac/Sources/App/AppDelegate.swift` |
 | Swift test | `mac/Tests/` |
 | Script | `scripts/` |
 | Page about the project | `docs/`, see its README |

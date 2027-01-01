@@ -4,6 +4,8 @@ import CInputCore
 /// explains each one. A custom shortcut without a key has to be handed in as
 /// `INPUT_CORE_ACTION_NONE`.
 public typealias Settings = InputCoreSettings
+public typealias TapGroup = InputCoreTapGroup
+public typealias SwipeGroup = InputCoreSwipeGroup
 
 /// Where one finger is. 0,0 is the corner on the left, near the user; 1,1 the
 /// one on the right, far away.

@@ -1,0 +1,89 @@
+# How the app fits together
+
+This page follows one gesture from the trackpad to the key, and says what happens when something goes wrong on the way. You do not need to know Swift to read it. What the core decides is on [another page](how-touches-become-actions.md).
+
+```text
+Trackpad module  ->  Host  ->  Rust core  ->  Host  ->  action queue  ->  macOS
+```
+
+| Part | Does | Never does |
+|---|---|---|
+| Trackpad module | Reads the fingers, and puts their times on the clock of the Mac | Decides anything |
+| Host | Keeps the order, owns the core, the clock and the timers, switches modules on and off | Knows a device or a key |
+| Core | Decides what the fingers meant | Asks for the time |
+| Action queue | Presses keys, clicks, opens links, one action after the other | Holds up the Host, or runs an action late |
+
+## One tap, step by step
+
+Four fingers tap once. One tap is set to copy and two taps to something else, so the app has to wait. Times are in ms:
+
+| Time | What happens |
+|---|---|
+| 0 | Four fingers land. macOS calls the Trackpad module, and calls it again about every 8 ms |
+| 0 | The module finds the four positions and sends them to the Host. The Host puts them in its queue and asks the core |
+| 0 | The core answers "block all scrolling" and "wake me". The Host keeps the first and sets its timer for the second |
+| 64 | The first finger lifts. It is a tap, but nothing runs yet |
+| 80 | The last finger lifts. The core answers "wake me after 350 ms" |
+| 430 | The timer rings. The Host asks the core, which answers "run copy" |
+| 430 | The Host hands "copy" to the action queue and is free again |
+| 430 | The action queue presses ⌘C |
+| 445 | It releases ⌘C. Only now may the next action begin |
+
+If only one tap is set, there is nothing to wait for: ⌘C is pressed at 64.
+
+The Host only keeps what the core says about scrolling. Nothing holds back scrolling yet.
+
+## Late is worse than never
+
+A key goes to the window that is in front when it is pressed. If something holds up an action, that may be another window, and ⌘W closes the wrong one. So each action carries the time at which it was due. When its turn comes, it is dropped in two cases:
+
+- **Another app came to the front since then.** The app remembers when that last happened.
+- **It is more than 1 second old.**
+
+*Example:* A search looks for a link until 700. Meanwhile, at 300, a swipe asks for "close tab", and at 600 you go to another app. At 700 it is the turn of "close tab": 600 is later than 300, so it is dropped. If you swipe at 650, in the new app, it runs. If you stay but the search takes until 2000, "close tab" is dropped because it is too old.
+
+Mission Control, Launchpad and Spotlight look the same in every app, so only the second rule counts for them.
+
+**What it does not prevent:** A tap that may become a double tap waits for up to 350 ms before its action is due. If you go to another app in that time, the action lands there, as in MacGesture 4.5.3.
+
+**What it cannot tell:** another window or tab of the *same* app. If you change windows within that second, a held up action lands in the new one. To notice that, the app would have to ask the app in front about its window for every action, and that app may take long to answer. A few ms also pass until macOS says that another app is in front.
+
+**Why 1 second:** In ordinary use only another action holds up an action. The slowest is a search with nothing selected: 195 ms, and then the look for a link, which is over within a few 100 ms. By 1 second you have seen that nothing happened, and may have gone on.
+
+- The time counts from the gesture, also if the timer or the Host was late.
+- What can take long checks both again afterwards: a search before it presses ⌘C and before it opens anything, a click before it is made.
+- Another app has 0.2 seconds for each question about its windows.
+- An app that is never in front can be slowed down by macOS ("App Nap"), and its timers ring late then. Apple names no exception for apps in the menu bar. So while a gesture can come, Input Manager asks macOS not to do that. The Mac and its screen still go to sleep on their own.
+- What waits is also dropped when the app or a module is switched off, when you quit, and when the Mac goes to sleep. An action that has begun ends properly: keys are released, and the clipboard is given back.
+
+The one tap that may still act late is [quirk 4](../reference/quirks.md), which comes from the core and is kept on purpose.
+
+## Searching for selected text
+
+There is no way to ask every app what is selected, except to copy it. So the clipboard is borrowed:
+
+1. Keep what is on the clipboard, in all its forms. If macOS does not let the app read it, or one form cannot be read, the search ends here and touches nothing.
+2. Press ⌘C, and look every 5 ms, for up to 180 ms, whether something new is there.
+3. Read it, and put the old contents back, unless somebody copied something newer in the meantime.
+4. Search for the text. If nothing was copied, open the link under the pointer instead.
+
+**What can still get lost:** If the app in front answers after more than 180 ms, its copy stays on the clipboard. If Input Manager is killed between steps 2 and 3, so does the selected text. A normal quit waits for step 3.
+
+**When a search does nothing:** That is so if the clipboard cannot be read or kept, or if the search took more than a second. The first time, a note below the menu bar icon says why, and from then on the menu does. If macOS does not allow reading the clipboard, a button in the menu makes macOS ask. If something on the clipboard cannot be kept, copying something else helps. If you went to another app or switched the app off, it ends without a word.
+
+## When something goes wrong
+
+| What | Then |
+|---|---|
+| The core meets a fault | Scrolling is free at once, and a new core takes over. After three faults within a minute, the module is switched off, and the menu says so |
+| The touch data makes no sense | The module is switched off, and the menu says "Touch data is not usable" |
+| A module cannot start, such as without a trackpad | The menu says why, and the Host tries again every 5 seconds and when the Mac wakes up. In the menu you can try at once, or switch the module off |
+| The permission is missing | No module runs, and the menu says where to grant it |
+| The Mac goes to sleep | Whatever waited is dropped |
+| The Mac slept | All modules start again, because there may be other trackpads |
+
+**A new core never sees the rest of a touch.** Two fingers that are left of three would look like a tap of their own. So whenever there is a new core, the Host leaves out every trackpad with a finger on it until all have lifted. Fingers that are down in the first half second after a module started count as such a rest too.
+
+## Off means off
+
+A module that is off holds no device and no timer, and there is no core either. While nobody touches the trackpad, nothing runs: macOS calls the app when a finger arrives. There are two exceptions, and the app looks every 5 seconds until they are over: a missing permission, because macOS does not tell when it is granted, and a module that is on but cannot start.

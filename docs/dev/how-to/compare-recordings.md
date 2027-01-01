@@ -23,6 +23,15 @@ Each line of a list is one prompt: its number and attempt, what the person was a
 
 **A recording shows how somebody moves. Keep it out of the repository:** the folder name `recordings/` is ignored by Git.
 
+## Through the Host
+The Host hands the touches to the core in the app. It must not change what comes out:
+
+```shell
+scripts/compare-host.sh RECORDING.jsonl
+```
+
+It prints the lines that differ, or how many are the same. It runs no action.
+
 ## Other settings
 The defaults are used unless you name a second file. What it leaves out keeps its default:
 
