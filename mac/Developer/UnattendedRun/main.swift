@@ -58,5 +58,9 @@ Task {
     exit(1)
   }
 }
+// macOS refuses to say where the focus is on the whole screen until this process
+// is an app. Without a Dock icon it does not come to the front.
+NSApplication.shared.setActivationPolicy(.accessory)
+NSApplication.shared.finishLaunching()
 // macOS only tells which app is in front while the main thread listens.
 RunLoop.main.run()
