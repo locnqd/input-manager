@@ -16,7 +16,7 @@ Run them in the top folder.
 | Measure how long scrolling is held up | `scripts/measure-scrolling.sh` |
 | Test the script that swaps the installed app | `scripts/test-stand-in.sh` |
 | Compare the Host with the core | `scripts/compare-host.sh` |
-| Draw the panel and the settings window into files | `PICTURES_FOLDER=FOLDER scripts/test-mac.sh --filter PictureTests` |
+| Draw the panel and the settings window into files | `PICTURES_FOLDER="$PWD/dist/pictures" scripts/test-mac.sh --filter PictureTests` |
 | Format | `cargo fmt --manifest-path core/Cargo.toml` and `swift format -i --recursive mac` |
 
 ## Rules of the code
