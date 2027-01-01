@@ -27,7 +27,7 @@ The same three runs of the recording. 37 prompts led to one action in both apps,
 
 | | Input Manager | MacGesture 4.5.3 |
 |---|---|---|
-| A tap that waits for another one, in all but one case | 350 to 351 ms | About 373 ms |
+| A tap that waits for another one, in all but two cases | 350 to 351 ms | 371 to 373 ms |
 | A swipe, or a tap that waits for nothing | Less than 0.2 ms after the report that decides it | At that report |
 
 Over all 37, Input Manager was 0.2 ms later at most, and up to 23 ms earlier.
