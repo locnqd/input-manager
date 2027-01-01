@@ -40,6 +40,8 @@ public enum MouseButton: Sendable {
 public enum DockMessage: String, Sendable {
   case missionControl = "com.apple.expose.awake"
   case appExpose = "com.apple.expose.front.awake"
+  /// Shows "Apps" since macOS 26. Its `Apps.app` sends the same message and does
+  /// nothing else (seen in macOS 27.3).
   case launchpad = "com.apple.launchpad.toggle"
 }
 

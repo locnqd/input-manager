@@ -93,6 +93,8 @@ Each gesture, such as `once` or `up`, holds an `action` and may hold a `shortcut
 | macOS | `mission_control`, `app_expose`, `launchpad`, `spotlight` |
 | Other | `custom_shortcut` presses the `shortcut` beside it, `none` does nothing |
 
+`launchpad` opens "Apps", the overview of all apps in Spotlight. macOS 26 put it in the place of Launchpad.
+
 A `shortcut` has a `key_code`, the number that macOS gives to a key, and `modifiers`: any of `command`, `shift`, `option`, `control`. It is easier to record it in the window. It stays when you choose another action, so that you can go back to it.
 
 ### `trackpad`: limits
