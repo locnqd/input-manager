@@ -62,8 +62,11 @@ public struct SettingsFile: Sendable {
   }
 
   /// Returns what the file holds now. If it fails, the file is as it was.
+  /// `keepsCopy` leaves one of the old file under a dated name.
   @discardableResult
-  public func replace(with settings: SettingsSection) throws(Problem) -> Data {
+  public func replace(
+    with settings: SettingsSection, keepsCopy: Bool = false
+  ) throws(Problem) -> Data {
     var settings = settings
     settings.set("version", to: Double(Self.version))
     let encoder = JSONEncoder()
@@ -84,6 +87,11 @@ public struct SettingsFile: Sendable {
     do {
       defer { close(file) }
       try fill(file, with: data)
+      if keepsCopy {
+        _ = try giveDatedName(to: target) {
+          copyfile($0, $1, nil, copyfile_flags_t(COPYFILE_ALL | COPYFILE_EXCL)) == 0
+        }
+      }
       try ask(rename(unfinished, target.path) == 0)
       return data
     } catch {
@@ -97,6 +105,16 @@ public struct SettingsFile: Sendable {
   /// the user put a link there, the file that it leads to gets the name, in its
   /// own folder. A link that leads nowhere gets it itself.
   public func keepAside(now: Date = Date()) throws(Problem) -> String {
+    try giveDatedName(to: (try? target()) ?? url, now: now) {
+      renamex_np($0, $1, UInt32(RENAME_EXCL)) == 0
+    }
+  }
+
+  /// `give` gets the path of the file and the new one, where nothing may be
+  /// replaced.
+  private func giveDatedName(
+    to file: URL, now: Date = Date(), _ give: (String, String) -> Bool
+  ) throws(Problem) -> String {
     let time = now.formatted(
       .verbatim(
         """
@@ -105,11 +123,10 @@ public struct SettingsFile: Sendable {
         \(second: .twoDigits)
         """, locale: Locale(identifier: "en_US_POSIX"), timeZone: .current,
         calendar: Calendar(identifier: .gregorian)))
-    let file = (try? target()) ?? url
     for number in 1...100 {
       let name = "settings \(time)\(number == 1 ? "" : " (\(number))").json"
       let place = file.deletingLastPathComponent().appending(path: name)
-      if renamex_np(file.path, place.path, UInt32(RENAME_EXCL)) == 0 { return name }
+      if give(file.path, place.path) { return name }
       if errno != EEXIST { break }
     }
     throw lastProblem()

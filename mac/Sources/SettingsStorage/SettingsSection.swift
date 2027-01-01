@@ -73,6 +73,34 @@ public struct SettingsSection: Equatable, Sendable {
   }
 }
 
+extension SettingsSection {
+  /// The entries, such as "taps.window_ms", that are of another kind than here
+  /// in `defaults`. One that has no default is not judged. Lists hold texts.
+  public func ofAnotherKind(than defaults: SettingsSection) -> [String] {
+    defaults.values.sorted { $0.key < $1.key }.flatMap { name, usual -> [String] in
+      switch (usual, values[name]) {
+      case (_, nil), (.flag, .flag), (.text, .text),
+        (.whole, .whole), (.whole, .number), (.number, .whole), (.number, .number):
+        return []
+      case (.list, .list(let all)) where all.count == self.texts(name)?.count:
+        return []
+      case (.section, .section):
+        return self[section: name].ofAnotherKind(than: defaults[section: name])
+          .map { "\(name).\($0)" }
+      default: return [name]
+      }
+    }
+  }
+
+  /// The value of an entry such as "taps.window_ms".
+  func value(at entry: String) -> JSONValue? {
+    let names = entry.split(separator: ".").map(String.init)
+    return names.dropLast().reduce(self) { $0[section: $1] }.values[names.last ?? ""]
+  }
+
+  public func has(_ name: String) -> Bool { values[name] != nil }
+}
+
 extension SettingsSection: Codable {
   public init(from decoder: any Decoder) throws {
     values = try decoder.singleValueContainer().decode([String: JSONValue].self)

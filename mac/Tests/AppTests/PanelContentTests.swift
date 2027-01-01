@@ -90,7 +90,8 @@ struct PanelContentTests {
   ])
   func aFileThatIsLeftAloneIsExplained(trouble: SettingsKeeper.Trouble) {
     let panel = PanelContent(
-      isEnabled: true, hasPermission: true, modules: [trackpad], trouble: trouble)
+      isEnabled: true, hasPermission: true, modules: [trackpad],
+      fileNotice: PanelContent.Notice(trouble))
     #expect(panel.notices.count == 1)
     #expect(buttons(panel) == [.saveAnyway, .showSettingsFile])
   }

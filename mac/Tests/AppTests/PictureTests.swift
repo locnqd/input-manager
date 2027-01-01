@@ -32,13 +32,15 @@ import struct Host.ModuleProblem
       _ module: HostStatus.Module = trackpad, isEnabled: Bool = true, hasPermission: Bool = true,
       isAsleep: Bool = false, search: SearchProblem? = nil, scrolling: String? = nil,
       news: StartNews? = nil,
-      trouble: SettingsKeeper.Trouble? = nil
+      trouble: SettingsKeeper.Trouble? = nil,
+      fileNotice: PanelContent.Notice? = nil
     ) -> PanelContent {
       PanelContent(
         isEnabled: isEnabled, hasPermission: hasPermission, isAsleep: isAsleep,
         searchProblem: search,
         modules: [module, mouse], scrollProblem: scrolling.map { ModuleProblem($0) },
-        startNews: news, trouble: trouble, symbols: symbols)
+        startNews: news, fileNotice: trouble.map(PanelContent.Notice.init) ?? fileNotice,
+        symbols: symbols)
     }
     return [
       ("running", panel()), ("off", panel(isEnabled: false)),
@@ -69,6 +71,13 @@ import struct Host.ModuleProblem
       ),
       ("newer-file", panel(trouble: .newerFile)),
       ("unreadable-file", panel(trouble: .cannotRead("Permission denied"))),
+      (
+        "unusable-entries",
+        panel(
+          fileNotice: PanelContent.Notice(unusable: [
+            "app.enabled", "trackpad.four_finger_taps.once", "trackpad.taps.window_ms",
+          ]))
+      ),
       ("not-saved", panel(trouble: .cannotSave("No space left on device"))),
     ]
   }()

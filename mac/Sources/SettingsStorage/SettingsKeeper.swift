@@ -28,6 +28,8 @@ public struct SettingsKeeper: Sendable {
   /// What the file held when it was last read or written. Nil if it held
   /// nothing that the app could use.
   private var known: Data?
+  /// The next save writes over something that the app could not use.
+  private var owesCopy = false
 
   /// `defaults` count when there is a file that cannot be used. `first` makes
   /// the settings for the very first start, and is not called otherwise.
@@ -58,10 +60,18 @@ public struct SettingsKeeper: Sendable {
   }
 
   /// The new settings count from now on, whether they can be saved or not.
-  public mutating func change(_ edit: (inout SettingsSection) -> Void) {
+  /// `unusable` names the entries that the app cannot use as they are. Before
+  /// one of them is written over, a copy of the file gets a dated name.
+  public mutating func change(
+    unusable: (SettingsSection) -> [String] = { _ in [] },
+    _ edit: (inout SettingsSection) -> Void
+  ) {
     look()
     let before = settings
     edit(&settings)
+    if unusable(before).contains(where: { before.value(at: $0) != settings.value(at: $0) }) {
+      owesCopy = true
+    }
     if settings != before, mayReplaceFile { save() }
   }
 
@@ -73,6 +83,7 @@ public struct SettingsKeeper: Sendable {
     let (contents, data) = file.look()
     if contents != .nothing, data != nil, data == known { return }
     known = nil
+    owesCopy = false
     switch contents {
     case .nothing:
       if !mayReplaceFile { trouble = nil }
@@ -114,7 +125,9 @@ public struct SettingsKeeper: Sendable {
 
   private mutating func save() {
     do {
-      known = try file.replace(with: settings)
+      // Without `known` there is no such file any more.
+      known = try file.replace(with: settings, keepsCopy: owesCopy && known != nil)
+      owesCopy = false
       trouble = nil
     } catch {
       trouble = .cannotSave(error.message)

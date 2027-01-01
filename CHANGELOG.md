@@ -30,6 +30,7 @@ Add only the headings that you need.
 - Gestures work again by themselves after sleep, with another trackpad, after another user was at the Mac, and when the permission is given back.
 - A trackpad that reports nonsense or falls silent is switched off, and the panel says so. Scrolling stays free.
 - You can change the settings file by hand while the app runs. A damaged change is left alone, and the settings that you see in the window count.
+- The app names what it cannot use in the settings file, and keeps a copy of the file before it replaces any of it.
 - The log of macOS tells afterwards what the app did, without anything you selected, searched for or opened.
 - If a search does nothing because of the clipboard or because it took too long, the panel says why.
 - Pinching or spreading your fingers no longer opens or closes a tab, as it did in MacGesture. A swipe counts only if all fingers go the same way together.

@@ -49,6 +49,16 @@ extension AppSettings {
     }
   }
 
+  /// The entries that the app cannot use as they are, such as "app.enabled".
+  @MainActor static func unusable(
+    in file: SettingsSection, for entries: [any ModuleEntry]
+  ) -> [String] {
+    file.ofAnotherKind(than: AppSettings(defaultsOf: entries).file)
+      + entries.flatMap { entry in
+        entry.unusable(in: file[section: entry.id]).map { "\(entry.id).\($0)" }
+      }
+  }
+
   /// What the user had chosen in MacGesture takes the place of the defaults.
   mutating func take(_ old: OldSettings) {
     old.trackpad.write(to: &file[section: "trackpad"])

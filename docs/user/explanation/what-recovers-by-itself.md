@@ -32,7 +32,8 @@ Input Manager is meant to run for weeks without you looking after it. This page 
 | "Stopped after repeated faults" | The app itself failed three times within a minute | The same. Please report it |
 | "Scrolling is left as it is" | The app could not change scrolling. Gestures work, but a swipe scrolls the page too | "Try Again" |
 | "Somebody changed the settings file, and now it cannot be read" | The settings that you see in the window count, and the file is left alone | Put the file in order, or click "Start a New File" |
-| "Your settings are not saved" | The disk is full, for example | Make room, then click "Save Again" |
+| "The settings file has something in it that Input Manager cannot use" | The entries named there are of the wrong kind, beyond their limits or unknown. All others count | Put them in order in the file, or choose anew in the window. [What counts meanwhile](../reference/settings-file.md#what-the-app-does-with-it) |
+| "Your settings are not saved" | The disk is full or the file is read-only, for example | Make room or allow writing, then click "Save Again" |
 
 Switching off stops here on purpose. An app that goes on with data it does not understand might press keys that you did not ask for.
 

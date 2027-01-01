@@ -125,6 +125,42 @@ final class SettingsFileTests {
 
   // MARK: Saving
 
+  @Test func beforeSomethingUnusableIsWrittenOverTheFileIsCopied() throws {
+    let old = #"{"a": "good", "b": {"c": "bad"}}"#
+    try put(old)
+    var keeper = keeper()
+    let unusable = { (section: SettingsSection) in
+      section[section: "b"].text("c") == nil ? [] : ["b.c"]
+    }
+    // Something else changes, so nothing is lost.
+    keeper.change(unusable: unusable) { $0.set("a", to: 1) }
+    #expect(names == ["settings.json"])
+    let before = text
+
+    // It has to outlast a save that fails.
+    chmod(folder.path, 0o500)
+    keeper.change(unusable: unusable) { $0[section: "b"].set("c", to: 2) }
+    #expect(keeper.trouble == .cannotSave("Permission denied"))
+    chmod(folder.path, 0o700)
+    keeper.saveAnyway()
+    #expect(keeper.trouble == nil)
+    let kept = try #require(names.first { $0 != "settings.json" })
+    #expect(try String(contentsOf: folder.appending(path: kept), encoding: .utf8) == before)
+    #expect(self.keeper().settings[section: "b"].number("c") == 2)
+
+    keeper.change(unusable: unusable) { $0[section: "b"].set("c", to: 3) }
+    #expect(names.count == 2, "once is enough")
+  }
+
+  @Test func withoutTheFileThereIsNothingToCopy() throws {
+    try put(#"{"a": "bad"}"#)
+    var keeper = keeper()
+    try FileManager.default.removeItem(at: file.url)
+    let unusable = { (_: SettingsSection) in ["a"] }
+    keeper.change(unusable: unusable) { $0.set("a", to: 1) }
+    #expect(keeper.trouble == nil && names == ["settings.json"])
+  }
+
   @Test func aFolderThatCannotBeWrittenIsNamedAndChangesCountAnyway() throws {
     try put(#"{"a": 5}"#)
     chmod(folder.path, 0o500)
@@ -302,6 +338,22 @@ final class SettingsFileTests {
     #expect(settings.text("text") == nil)
     #expect(settings.texts("texts") == nil)
     #expect(settings[section: "section"] == SettingsSection())
+
+    var usual = SettingsSection()
+    usual.set("flag", to: true)
+    usual.set("number", to: 0.5)
+    usual.set("text", to: "")
+    usual.set("texts", to: [""])
+    usual.set("missing", to: 1)
+    usual[section: "section"].set("inside", to: 1)
+    #expect(
+      settings.ofAnotherKind(than: usual) == ["flag", "number", "section", "text", "texts"])
+    #expect(usual.ofAnotherKind(than: usual) == [])
+    usual[section: "section"].set("inside", to: "1")
+    usual.set("number", to: 1)
+    var good = usual
+    good[section: "section"].set("inside", to: 1)
+    #expect(usual.ofAnotherKind(than: good) == ["section.inside"])
   }
 }
 
