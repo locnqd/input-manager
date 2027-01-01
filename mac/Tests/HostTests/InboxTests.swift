@@ -16,13 +16,32 @@ struct InboxTests {
       atMs: atMs)
   }
 
-  @Test func theSameFingersWaitButNotForLong() {
+  @Test(arguments: [(1, 25), (2, 10), (3, 10), (4, 10)])
+  func theSameFingersWaitForALimitedTime(fingers: Int32, most: Int) {
     let inbox = Inbox()
-    #expect(inbox.put(letter(fingers: 2)))
+    #expect(inbox.put(letter(fingers: fingers)))
     #expect(inbox.takeAll().count == 1)
-    for _ in 1..<Inbox.mostWaiting { #expect(!inbox.put(letter(fingers: 2))) }
-    #expect(inbox.put(letter(fingers: 2)))
-    #expect(inbox.takeAll().count == Inbox.mostWaiting)
+    for _ in 1..<most { #expect(!inbox.put(letter(fingers: fingers))) }
+    #expect(inbox.put(letter(fingers: fingers)))
+    #expect(inbox.takeAll().count == most)
+  }
+
+  /// Nothing that matters waits with a finger that moves the pointer.
+  @Test(arguments: 0..<6)
+  func whatComesWhileThePointerMovesCallsTheHost(what: Int) {
+    let inbox = Inbox()
+    _ = inbox.put(letter(fingers: 1))
+    _ = inbox.takeAll()
+    #expect(!inbox.put(letter(fingers: 1)))
+    let settings = HostSettings(
+      isEnabled: true, makeCore: { try GestureCore(settings: Bench.settings) })
+    let arrives: [Inbox.Letter] = [
+      letter(fingers: 0), letter(fingers: 2), letter(fingers: 1, device: 2),
+      letter(.devicesChanged), Inbox.Letter(content: .settings(settings), arrivedAtMs: 0),
+      Inbox.Letter(content: .openAllAnew, arrivedAtMs: 0),
+    ]
+    #expect(inbox.put(arrives[what]))
+    #expect(inbox.takeAll().count == 2)
   }
 
   @Test(arguments: [(1, 1), (3, 1), (0, 1), (2, 2)])
@@ -85,6 +104,9 @@ struct WaitingReportsTests {
     touch(4, atMs: 10_000, forMs: 64)
     touch(2, atMs: 10_200, forMs: 800, up: 0.3)
     touch(4, atMs: 12_000, forMs: 200, up: 0.25)
+    // And while one finger moves the pointer.
+    touch(4, atMs: 13_000, forMs: 64)
+    touch(1, atMs: 13_200, forMs: 800, up: 0.3)
     return reports
   }
 
@@ -107,7 +129,7 @@ struct WaitingReportsTests {
     let (each, waiting) = (await play(takingEach: true), await play(takingEach: false))
     #expect(waiting.trace == each.trace)
     #expect(waiting.bench.dueAtMs == each.bench.dueAtMs)
-    #expect(each.bench.dueAtMs.count == 7)
+    #expect(each.bench.dueAtMs.count == 8)
     // The same reports and wake-ups, in the same order.
     #expect(waiting.bench.questions == each.bench.questions)
   }
@@ -219,15 +241,15 @@ struct WaitingReportsTests {
   @Test(arguments: [100.0, 1000])
   func theSilenceCountsFromTheLatestReport(landsAtMs: Double) async {
     let bench = await Bench.running()
-    for step in 0...5 {
+    for step in 0...20 {
       let atMs = landsAtMs + Double(step) * 8
       bench.clock.advance(toMs: atMs)
       bench.player.touch(bench.report(fingers: 1, atMs: atMs))
       bench.host.queue.sync {}
     }
-    bench.clock.advance(toMs: landsAtMs + 1040)
+    bench.clock.advance(toMs: landsAtMs + 1160)
     #expect(bench.player.timesStarted == 1)
-    bench.clock.advance(toMs: landsAtMs + 1042)
+    bench.clock.advance(toMs: landsAtMs + 1162)
     #expect(bench.player.timesStarted == 2)
   }
 }

@@ -19,8 +19,9 @@ final class Inbox: Sendable {
     case openAllAnew
   }
 
-  /// About 80 ms. Far below the second after which a trackpad counts as silent.
-  static let mostWaiting = 10
+  /// About 80 ms, and 200 ms for one finger, which only moves the pointer. Both are
+  /// far below the second after which a trackpad counts as silent.
+  static func mostWaiting(fingers: Int32) -> Int { fingers == 1 ? 25 : 10 }
 
   private struct Fingers: Equatable {
     var sender: Int
@@ -47,9 +48,12 @@ final class Inbox: Sendable {
         fingers = Fingers(
           sender: sender, run: run, device: report.device, count: report.fingers)
       }
-      let canWait = fingers != nil && fingers == contents.latest
+      let isAsBefore = fingers == contents.latest
       contents.latest = fingers
-      if contents.isHostCalled || (canWait && contents.letters.count < Self.mostWaiting) {
+      if contents.isHostCalled { return false }
+      if let fingers, isAsBefore,
+        contents.letters.count < Self.mostWaiting(fingers: fingers.count)
+      {
         return false
       }
       contents.isHostCalled = true
@@ -67,6 +71,7 @@ final class Inbox: Sendable {
       contents.isHostCalled = false
       let letters = contents.letters
       contents.letters = []
+      contents.letters.reserveCapacity(Self.mostWaiting(fingers: 1))
       return letters
     }
   }
