@@ -41,9 +41,9 @@ What happens to scrolling meanwhile is on [its own page](how-scrolling-is-held-b
 
 A trackpad reports 125 times a second while a finger is on it, also when you only move the pointer. The work on one report is tiny. What costs is waking the thread of the Host for it.
 
-A tap or a swipe ends when a finger lifts, so a report with the same fingers as the one before changes nothing at once. It waits in the `Inbox` of the Host. The Host is called when the number of fingers or the trackpad changes, for anything that is no touch, and at the tenth report that waits, after about 80 ms. It then takes all of them in their order, each with its own time. Before a timer does anything, the Host takes what waits as well.
+A tap or a swipe ends when a finger lifts, so a report with the same fingers as the one before changes nothing at once. It waits in the `Inbox` of the Host. The Host is called when the number of fingers or the trackpad changes, for anything that is no touch, and when enough reports wait: 10, about 80 ms, or 25, about 200 ms, for one finger, which only moves the pointer. It then takes all of them in their order, each with its own time. Before a timer does anything, the Host takes what waits as well.
 
-So the core is asked the same questions in the same order as if nothing had waited, and every action runs at the same time. Two things can come up to 80 ms later: that the same fingers report an impossible place, and that scrolling is held back for longer than the second that was asked for before.
+So the core is asked the same questions in the same order as if nothing had waited, and every action runs at the same time. Two things can come later, by as long as the reports wait: that the same fingers report an impossible place, and that scrolling is held back for longer than the second that was asked for before.
 
 ## Late is worse than never
 
