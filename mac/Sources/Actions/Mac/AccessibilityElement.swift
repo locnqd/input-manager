@@ -39,6 +39,10 @@ struct AccessibilityElement: ScreenElement {
     (value(kAXChildrenAttribute) as? [AnyObject] ?? []).compactMap(Self.init(value:))
   }
 
+  /// The window that this is a part of. A browser may draw a page in a second
+  /// process, but the window belongs to the first.
+  var window: Self? { value(kAXWindowAttribute).flatMap(Self.init(value:)) }
+
   var processID: pid_t? {
     var id: pid_t = 0
     return AXUIElementGetPid(element, &id) == .success ? id : nil
