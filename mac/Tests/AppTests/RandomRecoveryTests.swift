@@ -289,8 +289,10 @@ private final class Day {
     case .enabled: bench.model.change { $0.isEnabled.toggle() }
     case .module:
       let isOn = bench.model.panel.modules.first { $0.id == "trackpad" }?.isOn ?? true
-      bench.model.change { $0.setModule("trackpad", isOn: !isOn) }
-    case .wheel: bench.model.change { $0.setModule("mouse", isOn: Bool.random(using: &random)) }
+      bench.model.change { $0.setModule(bench.entry("trackpad"), isOn: !isOn) }
+    case .wheel:
+      let isOn = Bool.random(using: &random)
+      bench.model.change { $0.setModule(bench.entry("mouse"), isOn: isOn) }
     case .action:
       let action = ["new_tab", "refresh_page", "none"].randomElement(using: &random)!
       bench.model.change { $0.swipeUp(action) }
@@ -465,7 +467,7 @@ private final class Day {
     bench.allow(true)
     var settings = bench.model.settings
     settings.isEnabled = true
-    settings.setModule("trackpad", isOn: true)
+    settings.setModule(bench.entry("trackpad"), isOn: true)
     settings.swipeUp("new_tab")
     write(settings)
     // Only if it slept: waking up opens all trackpads anew, which would hide one

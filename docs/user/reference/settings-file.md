@@ -20,6 +20,7 @@ Everything you choose is in one file. This page lists what stands in it, for who
 | A number is too small or too large | The nearest one allowed counts |
 | An unknown action | That gesture does nothing. The name stays until you choose another action |
 | A shortcut with an unknown key or modifier, such as `cmd` instead of `command` | It does nothing. It stays in the file until you record another |
+| An unknown key or keyboard below `keyboard` | That change does not count. It stays in the file |
 | A name it does not know | It stays in the file |
 | The file is damaged at the start | It is kept beside the new one under a dated name, such as `settings 2027-01-31 18.05.09.json`. The defaults count, and the panel says so |
 | The file is damaged while the app runs | It is left alone, and the settings that you see in the window count. What you change in the window lasts until the file is in order, or until you click "Start a New File": then the damaged one gets a dated name |
@@ -58,7 +59,7 @@ This file sets three things and leaves the rest to the defaults:
 
 ## The names
 
-`version` is 1. All other names are in one of four sections.
+`version` is 1. All other names are in one of five sections.
 
 ### `app` and `actions`
 | Name | Default | What it means |
@@ -71,6 +72,40 @@ This file sets three things and leaves the rest to the defaults:
 | Name | Default | What it means |
 |---|---|---|
 | `mouse.on` | `false` | Reverse the mouse wheel |
+
+### `keyboard`
+| Name | Default | What it means |
+|---|---|---|
+| `keyboard.key_changes.on` | `false` | Changed keys |
+| `keyboard.key_changes.keyboards` | empty | What changes, for each keyboard |
+
+```json
+"keyboards": {
+  "1234:00ab": {
+    "name": "PC Keyboard",
+    "keys": { "left_command": "left_option", "left_option": "left_command" }
+  }
+}
+```
+
+A keyboard is called `built_in`, or by the numbers of its maker and its model: twice four digits, 0 to 9 and a to f, in small letters. The window fills this in for you. `name` is only for the page while the keyboard is not connected.
+
+In `keys`, the key before the colon becomes the one after it. Each key can stand in front once, and a key that becomes itself does not count. These are all names:
+
+| Group | Names |
+|---|---|
+| Letters and digits * | `a` to `z`, `0` to `9` |
+| Signs * | `minus`, `equal`, `left_bracket`, `right_bracket`, `backslash`, `semicolon`, `quote`, `grave`, `comma`, `period`, `slash` |
+| Modifiers | `left_` or `right_`, then `control`, `shift`, `option`, `command`. Also `caps_lock` |
+| Editing | `space`, `return`, `escape`, `delete`, `tab`, `forward_delete`, `help`, `menu` |
+| Going places | `home`, `end`, `page_up`, `page_down`, `left_arrow`, `right_arrow`, `up_arrow`, `down_arrow` |
+| Function keys | `f1` to `f20` |
+| Number pad | `keypad_` and then `0` to `9` *, `slash` *, `star` *, `minus` *, `plus` *, `period` *, `equal` *, `clear`, `enter`, `comma` |
+| Some keyboards only | `iso_section` *, `jis_underscore`, `jis_yen`, `jis_kana`, `jis_eisu` |
+
+Those with a star need [Input Monitoring](../how-to/change-keys.md#letters-digits-and-the-number-pad-need-a-permission) to be changed. To become one of them needs nothing. Signs are named after their place on a US keyboard.
+
+`changed-keys.json`, in the same folder, is no setting: the app notes there what it has changed, to take it back after a crash. It can stay there after you unplug a keyboard, which does no harm.
 
 ### `trackpad`: gestures
 `trackpad.on` switches all of them, and is `true` at first.

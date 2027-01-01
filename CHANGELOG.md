@@ -21,6 +21,8 @@ Add only the headings that you need.
 - Trackpad gestures with three, four and five fingers run actions: click, search, tabs, copy, paste, undo, Mission Control and more.
 - A swipe with three or four fingers no longer scrolls the page. Scrolling does not wait while an action is running.
 - "Reverse the mouse wheel" makes a mouse wheel scroll the classic way while "Natural scrolling" stays on for the trackpad.
+- Changed keys: let a key do what another does, for each keyboard by itself, such as Windows and Alt on a PC keyboard. The keys come back when you quit.
+- Letters, digits and the number pad can change too, if you allow Input Monitoring. The app asks only when you choose such a key, and reads no key you press.
 - A window for all settings: an action for each gesture, keyboard shortcuts of your own, times, scrolling, links and opening at login.
 - A panel at the menu bar icon switches the app and its parts on and off, and says what is missing. It looks and works like the Wi-Fi menu of macOS.
 - An icon for the app, and one of three strokes for the menu bar.

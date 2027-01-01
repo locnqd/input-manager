@@ -125,6 +125,48 @@ typedef struct {
 // One event never gives more commands than this.
 #define INPUT_CORE_MOST_COMMANDS 8
 
+// MARK: Changing keys. core/src/keyboard.rs explains it.
+//
+// A key is its place in the list of the core, from 0 on. Settings name it by
+// its name, as a place can be another one in the next version.
+
+typedef struct {
+    int32_t from; // the key that is pressed
+    int32_t to;   // what it does then
+} InputCoreKeyChange;
+
+// One line of the table that macOS keeps for a keyboard, in its numbers.
+typedef struct {
+    uint64_t from;
+    uint64_t to;
+} InputCoreKeyLine;
+
+// A line that we put in.
+typedef struct {
+    InputCoreKeyLine line;
+    uint64_t pushed_aside; // where another program had sent this key before
+    bool has_pushed_aside;
+} InputCoreOwnKeyLine;
+
+typedef enum : int32_t {
+    INPUT_CORE_KEEP_TABLE = 0,   // right as it is; ours
+    INPUT_CORE_SET_TABLE = 1,    // table, ours
+    INPUT_CORE_TABLE_BLOCKED = 2 // lines of another program need the permission
+} InputCoreKeyPlanKind;
+
+typedef struct {
+    InputCoreKeyPlanKind kind;
+    size_t table_count;
+    size_t ours_count;
+} InputCoreKeyPlan;
+
+#define INPUT_CORE_MOST_LINES_OF_A_KEY 2
+#define INPUT_CORE_MOST_LOST_KEYS 5
+
+_Static_assert(sizeof(InputCoreKeyChange) == 8, "keep in step with c_api.rs");
+_Static_assert(sizeof(InputCoreKeyLine) == 16, "keep in step with c_api.rs");
+_Static_assert(sizeof(InputCoreOwnKeyLine) == 32, "keep in step with c_api.rs");
+_Static_assert(sizeof(InputCoreKeyPlan) == 24, "keep in step with c_api.rs");
 _Static_assert(sizeof(InputCoreSettings) == 160, "keep in step with c_api.rs");
 _Static_assert(sizeof(InputCoreCommand) == 32, "keep in step with c_api.rs");
 
@@ -166,6 +208,16 @@ INPUT_CORE_PLACE(InputCoreCommand, scroll_block, 24);
 INPUT_CORE_PLACE(InputCoreCommand, fingers, 28);
 INPUT_CORE_PLACE(InputCoreCommand, tap_count, 29);
 INPUT_CORE_PLACE(InputCoreCommand, swipe_is_up, 30);
+INPUT_CORE_PLACE(InputCoreKeyChange, from, 0);
+INPUT_CORE_PLACE(InputCoreKeyChange, to, 4);
+INPUT_CORE_PLACE(InputCoreKeyLine, from, 0);
+INPUT_CORE_PLACE(InputCoreKeyLine, to, 8);
+INPUT_CORE_PLACE(InputCoreOwnKeyLine, line, 0);
+INPUT_CORE_PLACE(InputCoreOwnKeyLine, pushed_aside, 16);
+INPUT_CORE_PLACE(InputCoreOwnKeyLine, has_pushed_aside, 24);
+INPUT_CORE_PLACE(InputCoreKeyPlan, kind, 0);
+INPUT_CORE_PLACE(InputCoreKeyPlan, table_count, 8);
+INPUT_CORE_PLACE(InputCoreKeyPlan, ours_count, 16);
 #undef INPUT_CORE_PLACE
 
 // MARK: Functions
@@ -196,5 +248,34 @@ InputCoreStatus input_core_wake(InputCore *_Nonnull core, double at_ms,
 
 // The name used in settings, such as "paste". NULL for an unknown action.
 const char *_Nullable input_core_action_name(InputCoreAction action);
+
+// The name used in settings, such as "left_command". NULL beyond the last key.
+const char *_Nullable input_core_key_name(int32_t key);
+
+// Whether macOS lets only apps with Input Monitoring change what it does.
+bool input_core_key_is_restricted(int32_t key);
+
+// Which of Command, Escape, Return, Delete and Space no key gives any more.
+// `lost` has room for INPUT_CORE_MOST_LOST_KEYS.
+InputCoreStatus input_core_lost_keys(const InputCoreKeyChange *_Nullable changes,
+                                     size_t change_count, int32_t *_Nonnull lost,
+                                     size_t *_Nonnull lost_count);
+
+// Which changes cannot count without the permission: those of restricted keys, and
+// those that swap places with one. `waiting` has room for change_count answers.
+InputCoreStatus input_core_waiting_changes(const InputCoreKeyChange *_Nullable changes,
+                                           size_t change_count, bool *_Nonnull waiting);
+
+// What has to become of a table. `ours` are the lines that we may have put in
+// earlier. Without `may_restricted`, the waiting changes are left out.
+// `new_table` has room for table_count + INPUT_CORE_MOST_LINES_OF_A_KEY *
+// change_count lines, `new_ours` for INPUT_CORE_MOST_LINES_OF_A_KEY *
+// change_count. Nothing is written unless the status is INPUT_CORE_OK.
+InputCoreStatus input_core_plan_keys(
+    const InputCoreKeyLine *_Nullable table, size_t table_count,
+    const InputCoreOwnKeyLine *_Nullable ours, size_t ours_count,
+    const InputCoreKeyChange *_Nullable changes, size_t change_count, bool may_restricted,
+    InputCoreKeyLine *_Nonnull new_table, InputCoreOwnKeyLine *_Nonnull new_ours,
+    InputCoreKeyPlan *_Nonnull answer);
 
 #endif

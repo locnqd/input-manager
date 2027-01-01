@@ -28,6 +28,10 @@ let package = Package(
     .target(
       name: "MouseModule", dependencies: ["ModuleKit", "Host", "SettingsStorage"],
       path: "Sources/Modules/Mouse"),
+    .target(
+      name: "KeyboardModule",
+      dependencies: ["ModuleKit", "Host", "InputCore", "SettingsStorage", "Actions"],
+      path: "Sources/Modules/Keyboard"),
     // Reads the settings of MacGesture, for the first start.
     .target(
       name: "OldApp", dependencies: ["TrackpadModule", "InputCore", "Actions"]),
@@ -39,8 +43,8 @@ let package = Package(
     .executableTarget(
       name: "InputManager",
       dependencies: [
-        "Host", "ModuleKit", "TrackpadModule", "MouseModule", "OldApp", "SettingsStorage",
-        "ScrollGate", "Actions", "InputCore",
+        "Host", "ModuleKit", "TrackpadModule", "MouseModule", "KeyboardModule", "OldApp",
+        "SettingsStorage", "ScrollGate", "Actions", "InputCore",
       ],
       path: "Sources/App"),
 
@@ -48,8 +52,8 @@ let package = Package(
     .target(
       name: "DeveloperKit",
       dependencies: [
-        "Host", "TrackpadModule", "MouseModule", "ScrollGate", "Actions", "InputCore", "OldApp",
-        "SettingsStorage",
+        "Host", "TrackpadModule", "MouseModule", "KeyboardModule", "ScrollGate", "Actions",
+        "InputCore", "OldApp", "SettingsStorage",
       ],
       path: "Developer/Kit"),
     .executableTarget(
@@ -81,13 +85,18 @@ let package = Package(
       name: "OldAppTests", dependencies: ["OldApp", "TrackpadModule", "InputCore", "Actions"]),
     .testTarget(name: "MouseModuleTests", dependencies: ["MouseModule", "Host"]),
     .testTarget(
+      name: "KeyboardModuleTests",
+      dependencies: [
+        "KeyboardModule", "DeveloperKit", "Host", "InputCore", "SettingsStorage", "ModuleKit",
+      ]),
+    .testTarget(
       name: "ScrollGateTests",
       dependencies: ["ScrollGate", "MouseModule", "DeveloperKit", "Host", "Actions", "InputCore"]),
     .testTarget(
       name: "AppTests",
       dependencies: [
-        "InputManager", "ModuleKit", "TrackpadModule", "MouseModule", "OldApp", "SettingsStorage",
-        "DeveloperKit", "Host", "InputCore", "Actions", "ScrollGate",
+        "InputManager", "ModuleKit", "TrackpadModule", "MouseModule", "KeyboardModule", "OldApp",
+        "SettingsStorage", "DeveloperKit", "Host", "InputCore", "Actions", "ScrollGate",
       ]),
     .testTarget(
       name: "UnattendedRunTests",

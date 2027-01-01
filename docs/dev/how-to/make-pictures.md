@@ -8,7 +8,7 @@ Draw the panel and the settings window anew, after a change to how they look.
    PICTURES_FOLDER="$PWD/dist/pictures" scripts/test-mac.sh --filter PictureTests
    ```
 
-   Each state of the panel and each page of the settings is there now, light and dark. The app draws them itself, in windows beside the screen and with made-up settings. Nothing of your own is in them.
+   Each state of the panel and each page of the settings is there now, light and dark. The app draws them itself, in windows beside the screen and with made-up settings and keyboards. Nothing of your own is in them.
 2. Look at all of them. A state that lost its notice shows here first.
 3. Turn these into WebP with any tool that keeps the clear background, and put them into `docs/images/`:
 

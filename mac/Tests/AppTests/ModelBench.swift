@@ -1,6 +1,7 @@
 import DeveloperKit
 import Foundation
 import InputCore
+import KeyboardModule
 import ModuleKit
 import MouseModule
 import ScrollGate
@@ -28,6 +29,7 @@ final class ModelBench {
   let scrolling = MadeUpTap.Player()
   let desktop: WrittenDesktop
   let login: MadeUpLogin
+  let keyboards = MadeUpKeyboards()
   let testFolder: TestFolder
   var folder: URL { testFolder.url }
   let model: AppModel
@@ -58,6 +60,9 @@ final class ModelBench {
     self.login = MadeUpLogin(login)
     let entries: [any ModuleEntry] = [
       TouchEntry(player: touches, clock: clock), WheelEntry(),
+      KeyboardEntry(
+        folder: testFolder.url, system: keyboards,
+        log: { [log] line in log.lines.withLock { $0.append(line) } }),
     ]
     var first = AppSettings(defaultsOf: entries)
     first.opensAtLogin = wantsLogin
@@ -87,6 +92,8 @@ final class ModelBench {
     bench.clock.advance(toMs: 20_000)
     return bench
   }
+
+  func entry(_ id: String) -> any ModuleEntry { model.entries.first { $0.id == id }! }
 
   func allow(_ allows: Bool) {
     user.allows = allows

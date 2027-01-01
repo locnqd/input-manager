@@ -71,6 +71,36 @@ struct SwitchingTests {
     bench.host.settle()
     #expect(await bench.host.hasCore)
   }
+
+  @Test func aModuleInTroubleGoesOnAndStartsAnewWhenAsked() async throws {
+    let bench = Bench()
+    let sends = Mutex<[Send]>([])
+    var last: Send { sends.withLock { $0[$0.count - 1] } }
+    var trouble: String? { bench.status?.modules.first?.trouble?.message }
+    await bench.host.register(LeakyModule { send in sends.withLock { $0.append(send) } })
+    await bench.host.setEnabled(true)
+    let first = last
+    first.send(.trouble(ModuleProblem("Half of it")))
+    bench.host.settle()
+    #expect(trouble == "Half of it" && bench.status?.modules.first?.problem == nil)
+
+    await bench.host.setModule("leaky", isOn: true)
+    #expect(trouble == nil && sends.withLock { $0.count } == 2)
+    first.send(.trouble(ModuleProblem("Late")))
+    bench.host.settle()
+    #expect(trouble == nil)
+    last.send(.trouble(ModuleProblem("Again")))
+    last.send(.trouble(nil))
+    bench.host.settle()
+    #expect(trouble == nil)
+
+    await bench.host.setModule("leaky", isOn: false)
+    last.send(.trouble(ModuleProblem("Not undone")))
+    bench.host.settle()
+    #expect(trouble == "Not undone")
+    await bench.host.setModule("leaky", isOn: true)
+    #expect(trouble == nil)
+  }
 }
 
 /// A trackpad that is not there may come back, as after waking up.

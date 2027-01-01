@@ -14,8 +14,9 @@ use std::panic::{AssertUnwindSafe, catch_unwind};
 use std::ptr;
 
 use crate::{
-    Action, Command, Core, Direction, Event, Frame, Gesture, Point, ScrollBlock, ScrollSettings,
-    Settings, SwipeGroup, SwipeSettings, TapGroup, TapSettings,
+    Action, Command, Core, Direction, Event, Frame, Gesture, Key, KeyChange, Line, OwnLine, Plan,
+    Point, ScrollBlock, ScrollSettings, Settings, SwipeGroup, SwipeSettings, TapGroup, TapSettings,
+    lost_keys, plan, waits,
 };
 
 /// `INPUT_CORE_MOST_COMMANDS`
@@ -96,6 +97,10 @@ pub struct CCommand {
 // The header asserts the same sizes, and a test compares the order of the fields.
 const _: () = assert!(size_of::<CSettings>() == 160);
 const _: () = assert!(size_of::<CCommand>() == 32);
+const _: () = assert!(size_of::<CKeyChange>() == 8);
+const _: () = assert!(size_of::<CKeyLine>() == 16);
+const _: () = assert!(size_of::<COwnKeyLine>() == 32);
+const _: () = assert!(size_of::<CKeyPlan>() == 24);
 
 #[unsafe(no_mangle)]
 pub extern "C" fn input_core_default_settings() -> CSettings {
@@ -209,6 +214,230 @@ pub unsafe extern "C" fn input_core_wake(
 #[unsafe(no_mangle)]
 pub extern "C" fn input_core_action_name(action: i32) -> *const c_char {
     Action::from_number(action).map_or(ptr::null(), |action| action.c_name().as_ptr())
+}
+
+#[repr(C)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct CKeyChange {
+    from: i32,
+    to: i32,
+}
+
+#[repr(C)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
+pub struct CKeyLine {
+    from: u64,
+    to: u64,
+}
+
+#[repr(C)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
+pub struct COwnKeyLine {
+    line: CKeyLine,
+    pushed_aside: u64,
+    has_pushed_aside: bool,
+}
+
+#[repr(C)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
+pub struct CKeyPlan {
+    kind: i32,
+    table_count: usize,
+    ours_count: usize,
+}
+
+/// `INPUT_CORE_MOST_LOST_KEYS`
+const MOST_LOST_KEYS: usize = 5;
+
+#[unsafe(no_mangle)]
+pub extern "C" fn input_core_key_name(key: i32) -> *const c_char {
+    key_at(key).map_or(ptr::null(), |key| key.c_name().as_ptr())
+}
+
+#[unsafe(no_mangle)]
+pub extern "C" fn input_core_key_is_restricted(key: i32) -> bool {
+    key_at(key).is_some_and(Key::is_restricted)
+}
+
+/// # Safety
+/// `changes` holds `change_count` changes, `lost` has room for `MOST_LOST_KEYS`,
+/// and `lost_count` can be written.
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn input_core_lost_keys(
+    changes: *const CKeyChange,
+    change_count: usize,
+    lost: *mut i32,
+    lost_count: *mut usize,
+) -> CStatus {
+    // SAFETY: the caller keeps the promise above.
+    unsafe { write_count(lost_count, 0) };
+    // SAFETY: the same.
+    let changes = unsafe { list(changes, change_count) }.and_then(to_changes);
+    let Some(changes) = changes.filter(|_| !lost.is_null() && !lost_count.is_null()) else {
+        return CStatus::InvalidArgument;
+    };
+    let Ok(keys) = catch_unwind(|| lost_keys(&changes)) else {
+        return CStatus::Panicked;
+    };
+    // SAFETY: there is room for as many keys as the core can name.
+    unsafe {
+        for (i, key) in keys.iter().take(MOST_LOST_KEYS).enumerate() {
+            lost.add(i).write(key.place() as i32);
+        }
+        write_count(lost_count, keys.len().min(MOST_LOST_KEYS));
+    }
+    CStatus::Ok
+}
+
+/// # Safety
+/// `changes` holds `change_count` changes, and `waiting` has room for as many
+/// answers.
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn input_core_waiting_changes(
+    changes: *const CKeyChange,
+    change_count: usize,
+    waiting: *mut bool,
+) -> CStatus {
+    // SAFETY: the caller keeps the promise above.
+    let changes = unsafe { list(changes, change_count) }.and_then(to_changes);
+    let Some(changes) = changes.filter(|_| !waiting.is_null()) else {
+        return CStatus::InvalidArgument;
+    };
+    let answers = catch_unwind(|| {
+        changes
+            .iter()
+            .map(|c| waits(c, &changes))
+            .collect::<Vec<_>>()
+    });
+    let Ok(answers) = answers else {
+        return CStatus::Panicked;
+    };
+    for (i, answer) in answers.iter().enumerate() {
+        // SAFETY: there is room for one answer for each change.
+        unsafe { waiting.add(i).write(*answer) };
+    }
+    CStatus::Ok
+}
+
+/// # Safety
+/// Each list holds as many entries as its count says. `new_table` has room for
+/// `table_count + INPUT_CORE_MOST_LINES_OF_A_KEY * change_count` lines, `new_ours`
+/// for `INPUT_CORE_MOST_LINES_OF_A_KEY * change_count`, `answer` can be written,
+/// and nobody else uses them during the call.
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn input_core_plan_keys(
+    table: *const CKeyLine,
+    table_count: usize,
+    ours: *const COwnKeyLine,
+    ours_count: usize,
+    changes: *const CKeyChange,
+    change_count: usize,
+    may_restricted: bool,
+    new_table: *mut CKeyLine,
+    new_ours: *mut COwnKeyLine,
+    answer: *mut CKeyPlan,
+) -> CStatus {
+    // SAFETY: the caller keeps the promise above.
+    let lists = unsafe {
+        (
+            list(table, table_count),
+            list(ours, ours_count),
+            list(changes, change_count).and_then(to_changes),
+        )
+    };
+    let (Some(table), Some(ours), Some(changes)) = lists else {
+        return CStatus::InvalidArgument;
+    };
+    if new_table.is_null() || new_ours.is_null() || answer.is_null() {
+        return CStatus::InvalidArgument;
+    }
+    let plan = catch_unwind(|| {
+        let table: Vec<Line> = table.iter().copied().map(Line::from).collect();
+        let ours: Vec<OwnLine> = ours.iter().copied().map(OwnLine::from).collect();
+        plan(&table, &ours, &changes, may_restricted)
+    });
+    let Ok(plan) = plan else {
+        return CStatus::Panicked;
+    };
+    let (kind, lines, own) = match plan {
+        Plan::Keep(ours) => (0, vec![], ours),
+        Plan::Set(table, ours) => (1, table, ours),
+        Plan::Blocked => (2, vec![], vec![]),
+    };
+    // SAFETY: a table grows by no more than the lines of the changes.
+    unsafe {
+        for (i, line) in lines.iter().enumerate() {
+            new_table.add(i).write(CKeyLine::from(*line));
+        }
+        for (i, line) in own.iter().enumerate() {
+            new_ours.add(i).write(COwnKeyLine::from(*line));
+        }
+        answer.write(CKeyPlan {
+            kind,
+            table_count: lines.len(),
+            ours_count: own.len(),
+        });
+    }
+    CStatus::Ok
+}
+
+fn key_at(place: i32) -> Option<Key> {
+    usize::try_from(place).ok().and_then(Key::at)
+}
+
+/// Nothing if one of the keys is unknown.
+fn to_changes(changes: &[CKeyChange]) -> Option<Vec<KeyChange>> {
+    let change = |c: &CKeyChange| {
+        Some(KeyChange {
+            from: key_at(c.from)?,
+            to: key_at(c.to)?,
+        })
+    };
+    changes.iter().map(change).collect()
+}
+
+/// Nothing for a null pointer that should hold something.
+///
+/// # Safety
+/// `start` is null or holds `count` entries for as long as the list is used.
+unsafe fn list<'a, T>(start: *const T, count: usize) -> Option<&'a [T]> {
+    match (start.is_null(), count) {
+        (_, 0) => Some(&[]),
+        (true, _) => None,
+        // SAFETY: the caller keeps the promise above.
+        (false, _) => Some(unsafe { std::slice::from_raw_parts(start, count) }),
+    }
+}
+
+impl From<CKeyLine> for Line {
+    fn from(CKeyLine { from, to }: CKeyLine) -> Self {
+        Self { from, to }
+    }
+}
+
+impl From<Line> for CKeyLine {
+    fn from(Line { from, to }: Line) -> Self {
+        Self { from, to }
+    }
+}
+
+impl From<COwnKeyLine> for OwnLine {
+    fn from(own: COwnKeyLine) -> Self {
+        Self {
+            line: own.line.into(),
+            pushed_aside: own.has_pushed_aside.then_some(own.pushed_aside),
+        }
+    }
+}
+
+impl From<OwnLine> for COwnKeyLine {
+    fn from(own: OwnLine) -> Self {
+        Self {
+            line: own.line.into(),
+            pushed_aside: own.pushed_aside.unwrap_or(0),
+            has_pushed_aside: own.pushed_aside.is_some(),
+        }
+    }
 }
 
 /// Asks the core and writes down its commands.
@@ -520,6 +749,16 @@ mod tests {
     #[test]
     fn header_has_the_same_fields_in_the_same_places() {
         assert_same_places!(CPoint, "InputCorePoint", x, y);
+        assert_same_places!(CKeyChange, "InputCoreKeyChange", from, to);
+        assert_same_places!(CKeyLine, "InputCoreKeyLine", from, to);
+        assert_same_places!(
+            COwnKeyLine,
+            "InputCoreOwnKeyLine",
+            line,
+            pushed_aside,
+            has_pushed_aside
+        );
+        assert_same_places!(CKeyPlan, "InputCoreKeyPlan", kind, table_count, ours_count);
         assert_same_places!(CTapGroup, "InputCoreTapGroup", enabled, actions = "once");
         assert_same_places!(CSwipeGroup, "InputCoreSwipeGroup", enabled, up, down);
         assert_same_places!(
@@ -556,6 +795,89 @@ mod tests {
             four_finger_swipes,
             block_scroll_during_swipes
         );
+    }
+
+    #[test]
+    fn a_plan_survives_the_border() {
+        let key = |name| Key::named(name).unwrap();
+        let changes = [CKeyChange {
+            from: key("caps_lock").place() as i32,
+            to: key("escape").place() as i32,
+        }];
+        let before = [CKeyLine {
+            from: 0x7_0000_0039,
+            to: 0,
+        }];
+        let mut table = [CKeyLine::default(); 3];
+        let mut ours = [COwnKeyLine::default(); 2];
+        let mut answer = CKeyPlan::default();
+        let mut ask = |changes: *const CKeyChange, count| {
+            // SAFETY: the lists are as long as said, and there is room for the answer.
+            unsafe {
+                input_core_plan_keys(
+                    before.as_ptr(),
+                    1,
+                    ptr::null(),
+                    0,
+                    changes,
+                    count,
+                    false,
+                    table.as_mut_ptr(),
+                    ours.as_mut_ptr(),
+                    &mut answer,
+                )
+            }
+        };
+        assert_eq!(ask(ptr::null(), 1), CStatus::InvalidArgument);
+        let unknown = CKeyChange { from: -1, to: 0 };
+        assert_eq!(ask(&unknown, 1), CStatus::InvalidArgument);
+        assert_eq!(ask(changes.as_ptr(), 1), CStatus::Ok);
+        let set = CKeyPlan {
+            kind: 1,
+            table_count: 1,
+            ours_count: 1,
+        };
+        assert_eq!(answer, set);
+        let line = CKeyLine {
+            from: 0x7_0000_0039,
+            to: 0x7_0000_0029,
+        };
+        assert_eq!(table[0], line);
+        // Another program had switched the key off.
+        let own = COwnKeyLine {
+            line,
+            pushed_aside: 0,
+            has_pushed_aside: true,
+        };
+        assert_eq!(ours[0], own);
+
+        let mut lost = [0; MOST_LOST_KEYS];
+        let mut count = 9;
+        let away = CKeyChange {
+            from: changes[0].to,
+            to: changes[0].from,
+        };
+        // SAFETY: there is room for the answer.
+        let status = unsafe { input_core_lost_keys(&away, 1, lost.as_mut_ptr(), &mut count) };
+        assert_eq!((status, count, lost[0]), (CStatus::Ok, 1, changes[0].to));
+    }
+
+    #[test]
+    fn keys_come_out_by_their_place() {
+        let last = Key::all().count() as i32;
+        assert!(input_core_key_name(last).is_null() && input_core_key_name(-1).is_null());
+        for (place, key) in Key::all().enumerate() {
+            // SAFETY: the name is there and lives forever.
+            let name = unsafe { std::ffi::CStr::from_ptr(input_core_key_name(place as i32)) };
+            assert_eq!(name.to_str(), Ok(key.name()));
+            assert_eq!(
+                input_core_key_is_restricted(place as i32),
+                key.is_restricted()
+            );
+            assert!(key.codes().count() <= 2, "INPUT_CORE_MOST_LINES_OF_A_KEY");
+        }
+        assert!(HEADER.contains("INPUT_CORE_MOST_LINES_OF_A_KEY 2"));
+        assert!(HEADER.contains(&format!("INPUT_CORE_MOST_LOST_KEYS {MOST_LOST_KEYS}")));
     }
 
     #[test]

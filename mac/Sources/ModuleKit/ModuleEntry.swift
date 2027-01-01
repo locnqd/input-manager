@@ -20,6 +20,10 @@ public protocol ModuleEntry {
   /// What stands in its section until the user changes it.
   var defaults: SettingsSection { get }
 
+  /// What the section says about the switch. Usually that is its "on".
+  func isOn(in section: SettingsSection) -> Bool
+  func setOn(_ isOn: Bool, in section: inout SettingsSection)
+
   func makeModule() -> sending any Module
 
   /// Puts in what the module's section says about gestures, if anything.
@@ -31,10 +35,19 @@ public protocol ModuleEntry {
 
   /// What is on its page, below the switch.
   func page(_ section: Binding<SettingsSection>) -> AnyView
+  /// Runs while its page is shown. It is cancelled when the user goes to another
+  /// page or closes the window, so what the page began can end here. No view of
+  /// the page has to be there for that.
+  func whilePageIsShown() async
 }
 
 extension ModuleEntry {
   public var defaults: SettingsSection { SettingsSection() }
+  public func isOn(in section: SettingsSection) -> Bool { section.flag("on") ?? isOnAtFirst }
+  public func setOn(_ isOn: Bool, in section: inout SettingsSection) {
+    section.set("on", to: isOn)
+  }
   public func add(_: SettingsSection, to _: inout GestureChoices) {}
   public func unusable(in _: SettingsSection) -> [String] { [] }
+  public func whilePageIsShown() async {}
 }

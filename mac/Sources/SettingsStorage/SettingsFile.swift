@@ -89,7 +89,7 @@ public struct SettingsFile: Sendable {
     do {
       defer { close(file) }
       try fill(file, with: data)
-      if keepsCopy { copy = try giveDatedName(to: target, Self.copy) }
+      if keepsCopy { copy = try giveDatedName(to: target, self.copy) }
       try ask(rename(unfinished, target.path) == 0)
       return data
     } catch {
@@ -102,7 +102,8 @@ public struct SettingsFile: Sendable {
 
   /// Leaves nothing half behind, and removes only what it made itself. Takes
   /// over no lock and no access rules: they could forbid to remove the copy.
-  static func copy(_ old: String, to new: String) -> Bool {
+  /// Returns when the disk holds it, as the old file goes away right after.
+  func copy(_ old: String, to new: String) -> Bool {
     let source = open(old, O_RDONLY | O_NONBLOCK | O_CLOEXEC)
     guard source >= 0 else { return false }
     defer { close(source) }
@@ -110,7 +111,7 @@ public struct SettingsFile: Sendable {
     guard file >= 0 else { return false }
     defer { close(file) }
     let parts = copyfile_flags_t(COPYFILE_STAT | COPYFILE_XATTR | COPYFILE_DATA)
-    let isWhole = fcopyfile(source, file, nil, parts) == 0
+    let isWhole = fcopyfile(source, file, nil, parts) == 0 && makeSure(file)
     let reason = errno
     fchflags(file, 0)
     if !isWhole { unlink(new) }

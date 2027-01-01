@@ -1,3 +1,4 @@
+import ModuleKit
 import OldApp
 import SettingsStorage
 
@@ -9,8 +10,10 @@ struct Start {
   let news: StartNews?
 
   /// `oldSettings` is asked only if there is no settings file yet.
-  init(file: SettingsFile, oldSettings: () -> OldSettings?) {
-    let defaults = AppSettings(defaultsOf: allModules)
+  init(
+    file: SettingsFile, entries: [any ModuleEntry], oldSettings: () -> OldSettings?
+  ) {
+    let defaults = AppSettings(defaultsOf: entries)
     var old: OldSettings?
     keeper = SettingsKeeper(file: file, defaults: defaults.file) {
       old = oldSettings()

@@ -8,6 +8,9 @@ import Testing
   @Test func everyPartHasANameAndDoesWhatItSays() async throws {
     var modules = [Self.module("trackpad"), Self.module("mouse"), Self.module("keyboard")]
     modules[0].hasProblem = true
+    modules[0].button = .init("Try Again", .tryModuleAgain("trackpad"))
+    modules[2].hasProblem = true
+    modules[2].button = .init("Open Settings…", .openPage("keyboard"))
     let panel = Panel(showing: modules, hasPermission: false)
     defer { panel.window.close() }
 
@@ -15,7 +18,8 @@ import Testing
     #expect(
       parts.map(\.name).filter { !$0.isEmpty } == [
         "Input Manager enabled", "Warning", "Open Privacy & Security…", "Devices", "The trackpad",
-        "Try The trackpad again", "The mouse", "The keyboard", "Settings…", "Quit Input Manager",
+        "Try Again: The trackpad", "The mouse", "The keyboard", "Open Settings…: The keyboard",
+        "Settings…", "Quit Input Manager",
       ])
     #expect(
       parts.filter { $0.role == .checkBox }.map(\.name) == [
@@ -26,12 +30,16 @@ import Testing
         "State of the trackpad", "State of the mouse", "State of the keyboard",
       ])
 
-    for name in ["The mouse", "Try The trackpad again", "Settings…", "Quit Input Manager"] {
+    for name in [
+      "The mouse", "Try Again: The trackpad", "Open Settings…: The keyboard", "Settings…",
+      "Quit Input Manager",
+    ] {
       try #require(parts.first { $0.name == name }).press()
     }
     #expect(
       panel.obeyed == [
-        .setModule("mouse", isOn: false), .tryModuleAgain("trackpad"), .openSettings, .quit,
+        .setModule("mouse", isOn: false), .tryModuleAgain("trackpad"), .openPage("keyboard"),
+        .openSettings, .quit,
       ])
   }
 

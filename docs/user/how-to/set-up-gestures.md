@@ -50,6 +50,7 @@ If a double or triple tap has an action, a single tap has to wait to see whether
 | Trackpad | Time for the next tap | The second tap of a double tap must end within this time after the first. Lower it if a single tap feels slow |
 | Trackpad | Hold back scrolling during swipes | Keeps the page still while you swipe with 3 or 4 fingers |
 | Mouse | Reverse the mouse wheel | The wheel scrolls the classic way, and the trackpad keeps "Natural scrolling" |
+| Keyboard | Changed keys | [A key does what another does](change-keys.md), for each keyboard by itself |
 | App | Open at login | Works only while the app is in `/Applications`, not in a folder `Applications` of your own |
 | App | Open links in the background | The window you are in stays in front when a gesture opens a link |
 
