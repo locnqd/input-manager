@@ -23,7 +23,7 @@ Four fingers swipe down, with three- and four-finger swipes both set. Times are 
 | Time | What happens | Scrolling |
 |---|---|---|
 | 0 | Four fingers land. The core says "hold back everything until 1000" | Held back |
-| 8 | The next report: "until 1008". So it goes on, about every 8 ms | Held back |
+| 80 | Ten more reports have come, one every 8 ms, and the Host takes them together: "until 1080". So it goes on, about every 80 ms | Held back |
 | 200 | The first finger lifts, and the action of the swipe begins. It may wait for 180 ms | Held back. The gate does not wait with it: an event is through in about 0.001 |
 | 208 | The last report with three fingers: "until 1208" | Held back |
 | 216 | All fingers are up: "hold back only momentum until 2208" | What rolls on by itself is held back |

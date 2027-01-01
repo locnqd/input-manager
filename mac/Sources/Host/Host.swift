@@ -68,7 +68,7 @@ public actor Host {
   /// The module whose event the core saw last. A wake-up belongs to it too.
   private var latestSender: Int?
   private var touches = UnfinishedTouches()
-  private let inbox = Inbox()
+  nonisolated let inbox = Inbox()
 
   private var timer: (any HostTimer)?
   private var wakeAtMs: Double?
@@ -228,7 +228,13 @@ extension Host {
   /// Closes everything and returns when it is closed. Not to be called from
   /// the queue of the Host.
   public nonisolated func shutDown() {
-    queue.sync { assumeIsolated { $0.setEnabled(false) } }
+    queue.sync {
+      assumeIsolated {
+        // New settings that wait would open everything again.
+        $0.takeLetters()
+        $0.setEnabled(false)
+      }
+    }
   }
 
   /// Returns when all events that arrived so far are handled. Not to be called
@@ -447,6 +453,10 @@ extension Host {
   /// The inbox keeps the order, also between touches and new settings.
   private nonisolated func send(_ content: Inbox.Content) {
     guard inbox.put(Inbox.Letter(content: content, arrivedAtMs: clock.nowMs)) else { return }
+    takeLettersSoon()
+  }
+
+  private nonisolated func takeLettersSoon() {
     queue.async { self.assumeIsolated { $0.takeLetters() } }
   }
 
@@ -614,6 +624,6 @@ extension Host {
     timer = nil
     silenceCheck = nil
     // The next report sets the check for silence again, so it must not wait.
-    inbox.callAtTheNext()
+    if inbox.callAtTheNext() { takeLettersSoon() }
   }
 }
