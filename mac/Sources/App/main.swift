@@ -10,7 +10,7 @@ let options: LaunchOptions
 do {
   options = try LaunchOptions(CommandLine.arguments)
 } catch {
-  end("Name the folder: --settings-folder FOLDER")
+  end(error.message)
 }
 
 let app = NSApplication.shared
