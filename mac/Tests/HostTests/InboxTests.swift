@@ -4,15 +4,16 @@ import Testing
 @testable import Host
 
 struct InboxTests {
-  private func letter(_ event: ModuleEvent, atMs: Double = 0) -> Inbox.Letter {
-    Inbox.Letter(event: event, sender: 0, run: 1, arrivedAtMs: atMs)
+  private func letter(_ event: ModuleEvent, run: Int = 1, atMs: Double = 0) -> Inbox.Letter {
+    Inbox.Letter(event: event, sender: 0, run: run, arrivedAtMs: atMs)
   }
 
   private func letter(
-    fingers: Int32, device: UInt64 = 1, atMs: Double = 0
+    fingers: Int32, device: UInt64 = 1, run: Int = 1, atMs: Double = 0
   ) -> Inbox.Letter {
     letter(
-      .touch(TouchReport(atMs: atMs, device: device, fingers: fingers, points: [])), atMs: atMs)
+      .touch(TouchReport(atMs: atMs, device: device, fingers: fingers, points: [])), run: run,
+      atMs: atMs)
   }
 
   @Test func theSameFingersWaitButNotForLong() {
@@ -30,6 +31,14 @@ struct InboxTests {
     _ = inbox.put(letter(fingers: 2))
     _ = inbox.takeAll()
     #expect(inbox.put(letter(fingers: fingers, device: device)))
+  }
+
+  /// After sleep or silence, as many fingers as before are a new touch.
+  @Test func theFirstReportOfANewStartCallsTheHost() {
+    let inbox = Inbox()
+    _ = inbox.put(letter(fingers: 4))
+    _ = inbox.takeAll()
+    #expect(inbox.put(letter(fingers: 4, run: 2)))
   }
 
   @Test func whatIsNoTouchNeverWaits() {
@@ -103,6 +112,91 @@ struct WaitingReportsTests {
     #expect(waiting.bench.questions == each.bench.questions)
   }
 
+  /// Two trackpads at once, touches that end without a word, sleep, new settings
+  /// and reports that cannot be true. Each list of events is played twice.
+  @Test func nothingThatComesInBetweenMakesADifference() async {
+    var actions = 0
+    for seed in 0..<400 {
+      let (each, waiting) = (
+        await playAtRandom(seed: seed, takingEach: true),
+        await playAtRandom(seed: seed, takingEach: false)
+      )
+      #expect(waiting.trace == each.trace, "seed \(seed)")
+      #expect(waiting.bench.dueAtMs == each.bench.dueAtMs, "seed \(seed)")
+      #expect(waiting.bench.timesDropped == each.bench.timesDropped, "seed \(seed)")
+      #expect(waiting.bench.player.timesStarted == each.bench.player.timesStarted, "seed \(seed)")
+      actions += each.bench.actions.count
+    }
+    #expect(actions > 400)
+  }
+
+  /// The actions so far after each report, and what scrolling is held back. Only
+  /// after a report that cannot be true may scrolling be free a little later.
+  private func playAtRandom(
+    seed: Int, takingEach: Bool
+  ) async -> (trace: [String], bench: Bench) {
+    var random = Seeded(state: UInt64(seed))
+    func oneIn(_ count: Int) -> Bool { Int.random(in: 0..<count, using: &random) == 0 }
+    let hasStrange = seed % 4 == 0
+    let bench = await Bench.running()
+    let sameSettings = HostSettings(
+      isEnabled: true, makeCore: { try GestureCore(settings: Bench.settings) })
+    var (trace, atMs) = ([String](), 2000.0)
+    var fingers: [UInt64: (count: Int, up: Float)] = [1: (0, 0), 2: (0, 0)]
+
+    func pass(ms: Double) {
+      atMs += ms
+      bench.clock.advance(toMs: atMs)
+    }
+    func look() async {
+      if takingEach { bench.host.settle() } else { bench.host.queue.sync {} }
+      let block = hasStrange ? "" : "\(await bench.host.scrollBlock)"
+      trace.append("\(atMs) \(bench.actions) \(block)")
+    }
+    /// Every trackpad with a finger on it reports.
+    func report(strange: Bool = false) async {
+      for (device, touch) in fingers.sorted(by: { $0.key < $1.key }) where touch.count > 0 {
+        let up = strange ? Float.nan : touch.up
+        bench.player.touch(bench.report(fingers: touch.count, atMs: atMs, device: device, up: up))
+      }
+      await look()
+    }
+    for _ in 0..<12 {
+      let device: UInt64 = oneIn(4) ? 2 : 1
+      let count = [1, 2, 3, 4, 4, 4].randomElement(using: &random)!
+      let speed: Float = [0, 0, 0.02, -0.02].randomElement(using: &random)!
+      fingers[device] = (count, 0)
+      for _ in 0..<Int.random(in: 1...40, using: &random) {
+        pass(ms: 8)
+        fingers[device]!.up = min(max(fingers[device]!.up + speed, -0.35), 0.55)
+        await report(strange: hasStrange && oneIn(60))
+        if oneIn(200) {
+          bench.host.fallAsleep()
+          pass(ms: 300)
+          bench.host.restartModules()
+          bench.host.queue.sync {}
+        }
+        if oneIn(200) {
+          bench.host.change(to: sameSettings)
+          bench.host.queue.sync {}
+        }
+      }
+      // Now and then the end is lost.
+      if oneIn(8) { fingers[device] = (0, 0) }
+      for left in [count - 1, 0] where fingers[device]!.count > left {
+        pass(ms: 8)
+        fingers[device]!.count = left
+        if left == 0 { bench.player.touch(bench.report(fingers: 0, atMs: atMs, device: device)) }
+        await report()
+      }
+      pass(ms: [20, 100, 360, 1100, 2600].randomElement(using: &random)!)
+      await look()
+    }
+    pass(ms: 5000)
+    await look()
+    return (trace, bench)
+  }
+
   /// The first touch was there before the module, so no core hears of it.
   @Test(arguments: [100.0, 1000])
   func theSilenceCountsFromTheLatestReport(landsAtMs: Double) async {
@@ -117,5 +211,16 @@ struct WaitingReportsTests {
     #expect(bench.player.timesStarted == 1)
     bench.clock.advance(toMs: landsAtMs + 1042)
     #expect(bench.player.timesStarted == 2)
+  }
+}
+
+private struct Seeded: RandomNumberGenerator {
+  var state: UInt64
+  mutating func next() -> UInt64 {
+    state &+= 0x9E37_79B9_7F4A_7C15
+    var z = state
+    z = (z ^ (z >> 30)) &* 0xBF58_476D_1CE4_E5B9
+    z = (z ^ (z >> 27)) &* 0x94D0_49BB_1331_11EB
+    return z ^ (z >> 31)
   }
 }

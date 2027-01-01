@@ -161,6 +161,7 @@ extension Host {
   }
 
   private func take(_ settings: HostSettings) {
+    takeLetters()
     forget()
     makeCore = settings.makeCore
     settings.changeActions()
@@ -182,6 +183,7 @@ extension Host {
   }
 
   private func openAllAnew() {
+    takeLetters()
     log("opening all devices anew")
     isAsleep = false
     for index in slots.indices {
@@ -199,6 +201,7 @@ extension Host {
   public nonisolated func setAway(_ isAway: Bool) {
     queue.sync {
       assumeIsolated {
+        $0.takeLetters()
         $0.isAway = isAway
         $0.log(isAway ? "another user is at the Mac" : "the user is back")
         $0.update()
@@ -212,6 +215,7 @@ extension Host {
   public nonisolated func fallAsleep() {
     queue.sync {
       assumeIsolated {
+        $0.takeLetters()
         $0.isAsleep = true
         $0.update()
       }
@@ -444,7 +448,8 @@ extension Host {
     queue.async { self.assumeIsolated { $0.takeLetters() } }
   }
 
-  /// Comes before anything that a timer does: what arrived earlier counts first.
+  /// Comes before anything else that the Host does, such as for a timer or for new
+  /// settings: what arrived earlier counts first.
   private func takeLetters() {
     for letter in inbox.takeAll() { handle(letter) }
   }
@@ -598,5 +603,7 @@ extension Host {
     wakeAtMs = nil
     timer = nil
     silenceCheck = nil
+    // The next report sets the check for silence again, so it must not wait.
+    inbox.callAtTheNext()
   }
 }

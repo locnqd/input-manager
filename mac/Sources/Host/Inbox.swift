@@ -21,6 +21,8 @@ final class Inbox: Sendable {
 
   private struct Fingers: Equatable {
     var sender: Int
+    /// A module that was started anew does not know what lay there before.
+    var run: Int
     var device: UInt64
     var count: Int32
   }
@@ -39,7 +41,8 @@ final class Inbox: Sendable {
       contents.letters.append(letter)
       var fingers: Fingers?
       if case .touch(let report) = letter.event {
-        fingers = Fingers(sender: letter.sender, device: report.device, count: report.fingers)
+        fingers = Fingers(
+          sender: letter.sender, run: letter.run, device: report.device, count: report.fingers)
       }
       let canWait = fingers != nil && fingers == contents.latest
       contents.latest = fingers
@@ -49,6 +52,11 @@ final class Inbox: Sendable {
       contents.isHostCalled = true
       return true
     }
+  }
+
+  /// The next report calls the Host, whatever it is.
+  func callAtTheNext() {
+    contents.withLock { $0.latest = nil }
   }
 
   func takeAll() -> [Letter] {
