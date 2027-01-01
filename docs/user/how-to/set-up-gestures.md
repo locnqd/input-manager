@@ -6,7 +6,7 @@ This page takes you from the first start to gestures that do what you want, and 
 
 ## The first start
 
-1. Put Input Manager into the folder `/Applications`, and open it. An icon of a trackpad appears in the menu bar. There is none in the Dock.
+1. Put Input Manager into the folder `/Applications`, and open it. An icon of three strokes appears in the menu bar. There is none in the Dock.
 2. Click the icon, then "Open Privacy & Security…".
 3. Go to **System & App Protection Override** and turn Input Manager on. The page "Accessibility" is the wrong one: it does not list the app.
 4. Click the icon again. After a few seconds, "Running" stands below "Trackpad gestures".
@@ -28,7 +28,7 @@ Did you use MacGesture on this Mac? Then its settings are taken over at the firs
 | Swipe up with 4 fingers | New tab |
 | Swipe down with 4 fingers | Close tab |
 
-They work in every app, and the action goes to the app in front. "Close tab" is ⌘W, which closes a window in many apps. A swipe counts only if all fingers go the same way together, so pinching does nothing.
+They work in every app, and the action goes to the app in front. "Close tab" is ⌘W, which closes a window in many apps. A swipe counts only if all fingers go the same way together, so pinching does nothing. A double tap so quick that the trackpad sees only one touch counts as a short swipe.
 
 macOS has its own swipes with 3 and 4 fingers. If both act, switch those of macOS off in System Settings, under Trackpad.
 
