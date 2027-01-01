@@ -7,7 +7,8 @@ public struct HostStatus: Equatable, Sendable {
     public var isOn: Bool
     /// Set if the Host had to switch the module off.
     public var problem: ModuleProblem?
-    /// Set if it runs, but not all of it works.
+    /// Set if it runs, but not all of it works, or if it could not undo all when it
+    /// was switched off.
     public var trouble: ModuleProblem?
     /// It runs, and holds back or turns scrolling.
     public var changesScrolling: Bool

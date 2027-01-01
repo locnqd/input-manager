@@ -42,7 +42,9 @@ public enum ModuleEvent: Sendable {
   /// to be started anew.
   case devicesChanged
   /// The module goes on, but part of what it should do does not work. Nil when
-  /// that is over. Replaces what it said before, as does a start.
+  /// that is over. Replaces what it said before, as does a start. After `stop` a
+  /// module may still say what it could not undo, and that it could in the end.
+  /// The message may name devices, so the Host keeps it out of the log.
   case trouble(ModuleProblem?)
 }
 
@@ -77,8 +79,12 @@ public struct TouchReport: Sendable {
 /// Why a module, or a part of it, cannot run, in words for the user.
 public struct ModuleProblem: Error, Equatable, Sendable {
   public var message: String
+  /// The page of the module in the settings window leads on. To start the module
+  /// anew would change nothing.
+  public var isSolvedOnPage: Bool
 
-  public init(_ message: String) {
+  public init(_ message: String, isSolvedOnPage: Bool = false) {
     self.message = message
+    self.isSolvedOnPage = isSolvedOnPage
   }
 }

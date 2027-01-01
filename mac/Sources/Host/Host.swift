@@ -34,7 +34,7 @@ public actor Host {
     var isOn = true
     var isRunning = false
     var problem: ModuleProblem?
-    /// What the module said itself. It runs all the same.
+    /// What the module said itself, while it runs or after it stopped.
     var trouble: ModuleProblem?
     var scrollNeeds: ScrollNeeds = []
     /// It could not start, which may be over soon: a trackpad comes back.
@@ -287,6 +287,7 @@ extension Host {
     slots[index].run += 1
     let run = slots[index].run
     let couldNotStart = slots[index].problem
+    slots[index].trouble = nil
     do {
       try slots[index].module.start { [weak self] event in
         self?.receive(event, from: index, run: run)
@@ -474,7 +475,11 @@ extension Host {
   private func handle(_ letter: Inbox.Letter) {
     switch letter.content {
     case .event(let event, let sender, let run):
-      guard slots[sender].isRunning, slots[sender].run == run else { return }
+      guard slots[sender].run == run else { return }
+      if !slots[sender].isRunning {
+        // What it could not undo is the only thing that still matters.
+        guard case .trouble = event else { return }
+      }
       handle(event, from: sender, arrivedAtMs: letter.arrivedAtMs)
     case .settings(let settings): take(settings)
     case .openAllAnew: openAllAnew()
@@ -503,7 +508,8 @@ extension Host {
     case .trouble(let problem):
       guard problem != slots[index].trouble else { return }
       slots[index].trouble = problem
-      log("\(slots[index].module.id): \(problem?.message ?? "all works again")")
+      log(
+        "\(slots[index].module.id): \(problem == nil ? "all works again" : "a part does not work")")
       update()
     }
   }

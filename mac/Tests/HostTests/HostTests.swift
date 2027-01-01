@@ -93,6 +93,13 @@ struct SwitchingTests {
     last.send(.trouble(nil))
     bench.host.settle()
     #expect(trouble == nil)
+
+    await bench.host.setModule("leaky", isOn: false)
+    last.send(.trouble(ModuleProblem("Not undone")))
+    bench.host.settle()
+    #expect(trouble == "Not undone")
+    await bench.host.setModule("leaky", isOn: true)
+    #expect(trouble == nil)
   }
 }
 
