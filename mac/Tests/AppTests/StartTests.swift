@@ -79,6 +79,9 @@ import Testing
     #expect(trial.isTrial)
     #expect(trial.settingsFolder.path == "/tmp/some where")
     #expect(!(try LaunchOptions(["app"])).isTrial)
+    let failing = try LaunchOptions(["app", "--core-fails-after", "300"])
+    #expect(failing.coreFailsAfterReports == 300 && !failing.isTrial)
+    #expect(try LaunchOptions(["app"]).coreFailsAfterReports == nil)
     #expect(try LaunchOptions(["app"]).settingsFolder.path.hasSuffix("/input-manager"))
   }
 
