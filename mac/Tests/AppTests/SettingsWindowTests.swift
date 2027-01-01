@@ -27,7 +27,8 @@ import Testing
     try await wait { first == nil }
     let second = settings.bringBack()
     #expect(second.frame == frame)
-    #expect(settings.place.page == "mouse")
+    second.layoutIfNeeded()
+    try await wait { second.title == "Mouse" }
     second.close()
     bench.model.shutDown()
   }

@@ -3,13 +3,18 @@ import SwiftUI
 /// The small panel below the icon.
 struct PanelView: View {
   let model: AppModel
+  let keys: PanelKeys
 
-  var body: some View { PanelSheet(content: model.panel, obey: model.obey) }
+  var body: some View {
+    PanelSheet(content: model.panel, hasKeys: keys.reachThePanel, obey: model.obey)
+  }
 }
 
 /// The looks of a `PanelContent`: like the Wi-Fi menu of macOS.
 struct PanelSheet: View {
   let content: PanelContent
+  /// Without them, the rows show none: ⌘Q would quit the app in front.
+  let hasKeys: Bool
   let obey: (PanelCommand) -> Void
 
   var body: some View {
@@ -34,8 +39,8 @@ struct PanelSheet: View {
         .padding(.bottom, 2)
       ForEach(content.modules) { module in ModuleRow(module: module, obey: obey) }
       line
-      MenuRow(title: "Settings…", key: ",") { obey(.openSettings) }
-      MenuRow(title: "Quit Input Manager", key: "q") { obey(.quit) }
+      MenuRow(title: "Settings…", key: hasKeys ? "," : nil) { obey(.openSettings) }
+      MenuRow(title: "Quit Input Manager", key: hasKeys ? "q" : nil) { obey(.quit) }
     }
     .padding(6)
     .frame(width: 300)
@@ -80,10 +85,10 @@ private struct ModuleRow: View {
     .accessibilityRepresentation {
       Toggle(isOn: isOn) {
         Text(module.title)
-        Text(module.state)
       }
       .toggleStyle(.switch)
       .accessibilityLabel(module.title)
+      .accessibilityHint(module.state)
     }
     if module.hasProblem {
       Button("Try Again") { obey(.tryModuleAgain(module.id)) }
@@ -99,7 +104,7 @@ private struct ModuleRow: View {
 /// Looks and works like a line of a menu, with its key.
 private struct MenuRow: View {
   let title: String
-  let key: KeyEquivalent
+  let key: KeyEquivalent?
   let action: () -> Void
 
   var body: some View {
@@ -107,13 +112,15 @@ private struct MenuRow: View {
       HStack {
         Text(title)
         Spacer()
-        Text("⌘\(String(key.character).uppercased())")
-          .foregroundStyle(.secondary)
-          .accessibilityHidden(true)
+        if let key {
+          Text("⌘\(String(key.character).uppercased())")
+            .foregroundStyle(.secondary)
+            .accessibilityHidden(true)
+        }
       }
     }
     .buttonStyle(PanelRow())
-    .keyboardShortcut(key, modifiers: .command)
+    .keyboardShortcut(key.map { KeyboardShortcut($0, modifiers: .command) })
   }
 }
 

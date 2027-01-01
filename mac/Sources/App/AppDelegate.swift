@@ -65,7 +65,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
   private func obey(_ command: PanelCommand) {
     switch command {
     case .openSettings:
-      icon?.closePanel()
+      icon?.makeWayForWindow()
       window.open()
     case .showSettingsFile:
       NSWorkspace.shared.activateFileViewerSelecting([file.url])

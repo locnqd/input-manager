@@ -21,7 +21,10 @@ import Testing
       parts.filter { $0.role == .checkBox }.map(\.name) == [
         "Input Manager enabled", "The trackpad", "The mouse", "The keyboard",
       ])
-    #expect(parts.contains { $0.value == "State of the trackpad" })
+    #expect(
+      parts.filter { $0.role == .checkBox }.compactMap(\.hint) == [
+        "State of the trackpad", "State of the mouse", "State of the keyboard",
+      ])
 
     for name in ["The mouse", "Try The trackpad again", "Settings…", "Quit Input Manager"] {
       try #require(parts.first { $0.name == name }).press()
@@ -41,6 +44,15 @@ import Testing
     #expect(panel.obeyed == [.openSettings, .quit])
   }
 
+  @Test func withoutTheKeyboardThePanelHasNoKeys() async throws {
+    let panel = Panel(showing: [Self.module("mouse")], hasKeys: false)
+    defer { panel.window.close() }
+    _ = try await panel.parts()
+    #expect(!panel.press(","))
+    #expect(!panel.press("q"))
+    #expect(panel.obeyed.isEmpty)
+  }
+
   @Test func theMenuIconIsATemplateOfTheRightSize() {
     #expect(MenuIcon.image.isTemplate)
     #expect(MenuIcon.image.size == NSSize(width: 19, height: 18))
@@ -56,11 +68,12 @@ import Testing
   private(set) var obeyed: [PanelCommand] = []
   private(set) var window: PictureWindow!
 
-  init(showing modules: [PanelContent.Module], hasPermission: Bool = true) {
+  init(showing modules: [PanelContent.Module], hasPermission: Bool = true, hasKeys: Bool = true) {
     var content = PanelContent(isEnabled: true, hasPermission: hasPermission, modules: [])
     content.modules = modules
     window = PictureWindow(
-      showing: PanelSheet(content: content, obey: { [unowned self] in obeyed.append($0) }),
+      showing: PanelSheet(
+        content: content, hasKeys: hasKeys, obey: { [unowned self] in obeyed.append($0) }),
       size: nil, .light, in: .panel)
   }
 
@@ -98,7 +111,7 @@ import Testing
 
   var role: NSAccessibility.Role? { ask("accessibilityRole").map(NSAccessibility.Role.init) }
   var name: String { ask("accessibilityLabel") ?? "" }
-  var value: String? { ask("accessibilityValue") }
+  var hint: String? { ask("accessibilityHelp") }
   var children: [Part] {
     (ask("accessibilityChildren") as [NSObject]?)?.map(Part.init) ?? []
   }
