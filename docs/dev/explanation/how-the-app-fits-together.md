@@ -86,6 +86,8 @@ There is no way to ask every app what is selected, except to copy it. So the cli
 | The Mac goes to sleep | Whatever waited is dropped |
 | The Mac slept | All modules start again, because there may be other trackpads |
 
+[How the app recovers](how-the-app-recovers.md) has all of it: other users, trackpads that come and go, odd reports, and a settings file changed by hand.
+
 **A new core never sees the rest of a touch.** Two fingers that are left of three would look like a tap of their own. So whenever there is a new core, the Host leaves out every trackpad with a finger on it until all have lifted. Fingers that are down in the first half second after a module started count as such a rest too.
 
 ## When you change a setting

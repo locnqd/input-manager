@@ -184,6 +184,15 @@ final class SettingsFileTests {
     #expect(saved.flag("b") == true)
   }
 
+  /// Without anybody having asked the keeper to look.
+  @Test func aChangeKeepsWhatSomebodyElseWroteMeanwhile() throws {
+    var keeper = keeper { section("ours", 1) }
+    try put(#"{"version": 1, "ours": 1, "theirs": 5}"#)
+    keeper.change { $0.set("ours", to: 2) }
+    #expect(text == "{\n  \"ours\" : 2,\n  \"theirs\" : 5,\n  \"version\" : 1\n}\n")
+    #expect(keeper.trouble == nil)
+  }
+
   @Test func aLinkToTheFileStaysALink() throws {
     try put("{}")
     let elsewhere = folder.appending(path: "elsewhere.json")
