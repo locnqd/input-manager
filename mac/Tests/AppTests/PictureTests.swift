@@ -80,7 +80,8 @@ import struct Host.ModuleProblem
       size: NSSize(width: 152, height: 144))
     for (name, content) in Self.panels {
       try await draw(
-        PanelSheet(content: content, obey: { _ in }), as: "panel-\(name)", look, in: .panel)
+        PanelSheet(content: content, hasKeys: true, obey: { _ in }),
+        as: "panel-\(name)", look, in: .panel)
     }
   }
 
@@ -147,7 +148,9 @@ import struct Host.ModuleProblem
     guard let folder = Self.folder else { return }
     let picture = try await #require(window.photograph())
     let data = try #require(picture.representation(using: .png, properties: [:]))
+    let place = URL(filePath: folder)
+    try FileManager.default.createDirectory(at: place, withIntermediateDirectories: true)
     try data.write(
-      to: URL(filePath: folder).appending(path: "\(name)-\(look == .dark ? "dark" : "light").png"))
+      to: place.appending(path: "\(name)-\(look == .dark ? "dark" : "light").png"))
   }
 }
