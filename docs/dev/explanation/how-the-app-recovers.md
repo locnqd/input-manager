@@ -27,9 +27,11 @@ MultitouchSupport may list a trackpad later than IOKit tells of it, and one can 
 
 Each trackpad has a number in the registry of IOKit that is new each time it comes. Only if the numbers differ from those that were opened, the module is opened anew: that ends the touch that is going on. The first look comes before a trackpad that is gone counts as silent.
 
+If the numbers ever differed each time, this would end every touch. So ten times within a minute is the most. Then the trackpads that are open stay open, and the Host looks again when the minute is over.
+
 ## What it cannot know
 - **A trackpad that macOS lists more than 3 s after its last notice** stays closed until the next start of the module. "Restart" opens it. No such case is known.
-- **A wake-up that macOS does not tell of.** All stays closed then, and scrolling is free. "Restart" opens all again.
+- **A wake-up that macOS does not tell of.** All stays closed then, scrolling is free, and the panel says "Paused while the Mac sleeps". Opening the panel or the window, or switching anything, proves that the Mac is awake: `AppModel` opens all again. A change of the file by hand or of the permission proves nothing, as it can come right before the sleep.
 - **A trackpad that says nothing since it was opened** looks like one that nobody touches. If fingers were already down, the rest of their touch can then count as a new one.
 - **Two writers in the same moment.** The app looks at the settings file right before it writes. Whoever saves in between, a few thousandths of a second, loses the change.
 - **A change in the window while the file is broken** counts until the file is in order. Then the file wins.
@@ -52,7 +54,7 @@ RANDOM_DAYS=500 swift test --package-path mac --filter RandomRecoveryTests
 
 ## Read the log
 ```shell
-log stream --predicate 'subsystem == "io.github.locnqd.input-manager"'
+/usr/bin/log stream --predicate 'subsystem == "io.github.locnqd.input-manager"'
 ```
 
 Lines begin with what they are about, such as `trackpad:`, `scrolling:`, `core:` or `settings file:`. The log is public on that Mac. **Never write into it what the user selected, copied or opened, nor a path.**

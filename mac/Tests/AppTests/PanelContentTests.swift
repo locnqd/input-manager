@@ -44,6 +44,14 @@ struct PanelContentTests {
         == ["Off"])
   }
 
+  /// Nothing is open then.
+  @Test func duringSleepNothingIsSaidToRun() {
+    let panel = PanelContent(
+      isEnabled: true, hasPermission: true, isAsleep: true, modules: [trackpad, mouse])
+    #expect(panel.modules.map(\.state) == ["Paused while the Mac sleeps", "Off"])
+    #expect(!panel.isActive)
+  }
+
   @Test func scrollingThatIsLeftAloneIsExplained() {
     let panel = PanelContent(
       isEnabled: true, hasPermission: true, modules: [trackpad],

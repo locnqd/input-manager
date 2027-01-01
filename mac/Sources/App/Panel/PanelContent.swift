@@ -61,14 +61,15 @@ struct PanelContent: Equatable {
   var isActive: Bool
 
   init(
-    isEnabled: Bool, hasPermission: Bool, searchProblem: SearchProblem? = nil,
+    isEnabled: Bool, hasPermission: Bool, isAsleep: Bool = false,
+    searchProblem: SearchProblem? = nil,
     modules: [HostStatus.Module], scrollProblem: ModuleProblem? = nil,
     startNews: StartNews? = nil, trouble: SettingsKeeper.Trouble? = nil
   ) {
     self.isEnabled = isEnabled
     self.modules = modules.map {
       Module(
-        $0, isEnabled: isEnabled, hasPermission: hasPermission,
+        $0, isEnabled: isEnabled, hasPermission: hasPermission, isAsleep: isAsleep,
         isScrollingLeft: scrollProblem != nil)
     }
     notices = []
@@ -81,13 +82,15 @@ struct PanelContent: Equatable {
       notices.append(Notice(scrolling: scrollProblem))
     }
     isActive =
-      isEnabled && hasPermission && modules.contains { $0.isOn && $0.problem == nil }
+      isEnabled && hasPermission && !isAsleep
+      && modules.contains { $0.isOn && $0.problem == nil }
   }
 }
 
 extension PanelContent.Module {
   fileprivate init(
-    _ module: HostStatus.Module, isEnabled: Bool, hasPermission: Bool, isScrollingLeft: Bool
+    _ module: HostStatus.Module, isEnabled: Bool, hasPermission: Bool, isAsleep: Bool,
+    isScrollingLeft: Bool
   ) {
     self.init(id: module.id, title: module.title, isOn: module.isOn, state: "Running")
     if !module.isOn {
@@ -99,6 +102,8 @@ extension PanelContent.Module {
     } else if let problem = module.problem {
       state = problem.message
       hasProblem = true
+    } else if isAsleep {
+      state = "Paused while the Mac sleeps"
     } else if isScrollingLeft, module.changesScrolling {
       state = "Running, but cannot change scrolling"
     }
