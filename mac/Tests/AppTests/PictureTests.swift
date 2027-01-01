@@ -98,7 +98,7 @@ import struct Host.ModuleProblem
     let file = URL(
       filePath: "/Users/somebody/Library/Application Support/input-manager/settings.json")
     func window(_ page: String) -> SettingsView {
-      SettingsView(model: bench.model, file: file, page: page, showFile: {})
+      SettingsView(model: bench.model, file: file, place: SettingsPlace(page: page), showFile: {})
     }
     for page in ["trackpad", "mouse", "app"] {
       try await draw(
@@ -110,7 +110,8 @@ import struct Host.ModuleProblem
     bench.settle()
     for (page, height) in [("trackpad", 1340.0), ("mouse", 230), ("app", 440)] {
       try await draw(
-        SettingsPage(model: bench.model, page: page, file: file, showFile: {}),
+        SettingsPage(
+          model: bench.model, file: file, place: SettingsPlace(page: page), showFile: {}),
         as: "page-\(page)", look, size: NSSize(width: 590, height: height))
     }
     bench.model.shutDown()

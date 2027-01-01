@@ -7,8 +7,8 @@ import SwiftUI
 struct AppPage: View {
   let model: AppModel
   let file: URL
+  @Bindable var place: SettingsPlace
   let showFile: () -> Void
-  @State private var action = Action.missionControl
 
   var body: some View {
     Section {
@@ -28,7 +28,7 @@ struct AppPage: View {
       }
     }
     Section {
-      Picker("Try an action", selection: $action) {
+      Picker("Try an action", selection: $place.actionToTry) {
         ForEach(ActionMenu.groups) { group in
           SwiftUI.Section(group.title) {
             ForEach(group.actions, id: \.rawValue) { Text($0.title).tag($0) }
@@ -37,7 +37,7 @@ struct AppPage: View {
       }
       LabeledContent {
         Button(model.actionOnTrial == nil ? "Run in 2 Seconds" : "Running Soon…") {
-          model.tryAction(action)
+          model.tryAction(place.actionToTry)
         }
         .disabled(!model.panel.isActive || model.actionOnTrial != nil)
       } label: {
