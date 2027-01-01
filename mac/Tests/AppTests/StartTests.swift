@@ -105,7 +105,7 @@ import Testing
 
 extension SettingsSection {
   /// As it comes back from the file.
-  fileprivate var saved: Self {
+  var saved: Self {
     var section = self
     section.set("version", to: Double(SettingsFile.version))
     return section

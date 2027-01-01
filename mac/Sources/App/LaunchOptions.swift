@@ -9,9 +9,19 @@ struct LaunchOptions: Equatable {
   /// MacGesture and does not open at login.
   var isTrial = false
 
+  #if DEBUG
+    /// `--core-fails-after REPORTS` shows what happens when the core fails.
+    var coreFailsAfterReports: Int?
+  #endif
+
   /// `--settings-folder FOLDER` starts a trial. Without a folder it must not
   /// fall back to the settings of the user.
   init(_ arguments: [String]) throws(NoFolder) {
+    #if DEBUG
+      if let index = arguments.firstIndex(of: "--core-fails-after") {
+        coreFailsAfterReports = arguments.dropFirst(index + 1).first.flatMap(Int.init)
+      }
+    #endif
     guard let index = arguments.firstIndex(where: { $0.hasPrefix("--settings-folder") }) else {
       return
     }

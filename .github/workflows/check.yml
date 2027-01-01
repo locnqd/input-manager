@@ -54,6 +54,10 @@ jobs:
         run: scripts/test-stand-in.sh
       - name: Package, signed ad hoc
         run: scripts/package-app.sh
+      - name: The switch for a failing core is in builds for developers only
+        run: |
+          grep -q -- --core-fails-after mac/Sources/App/LaunchOptions.swift
+          if grep -a -q -- --core-fails-after "dist/Input Manager.app/Contents/MacOS/InputManager"; then exit 1; fi
       # It has no permission here, so it only shows its icon.
       - name: The app starts, writes its settings and stays
         run: |

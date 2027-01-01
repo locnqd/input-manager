@@ -145,15 +145,23 @@ extension PanelContent.Notice {
       self.init(
         text: """
           A newer version of Input Manager wrote the settings file, so it is left alone. Update \
-          Input Manager to use it. This version began with the defaults, and what you change \
-          lasts until you quit. \(keepsOld)
+          Input Manager to use it. Until then, the settings that you see here count, and what \
+          you change lasts until you quit. \(keepsOld)
+          """,
+        buttons: [Button("Start a New File", .saveAnyway), show])
+    case .brokenFile:
+      self.init(
+        text: """
+          Somebody changed the settings file, and now it cannot be read. It is left alone, and \
+          the settings from before go on. Once it is in order, it counts at once. Until then, \
+          what you change here lasts until you quit. \(keepsOld)
           """,
         buttons: [Button("Start a New File", .saveAnyway), show])
     case .cannotRead(let reason):
       self.init(
         text: """
-          The settings file cannot be used, so it is left alone: \(reason). The app began with \
-          the defaults, and what you change lasts until you quit. \(keepsOld)
+          The settings file cannot be used, so it is left alone: \(reason). The settings that \
+          you see here count, and what you change lasts until you quit. \(keepsOld)
           """,
         buttons: [Button("Start a New File", .saveAnyway), show])
     case .cannotSave(let reason):

@@ -5,13 +5,13 @@ import InputCore
 import ModuleKit
 import MouseModule
 import ScrollGate
-import SettingsStorage
 import SwiftUI
 import Synchronization
 import TrackpadModule
 
 @testable import Actions
 @testable import InputManager
+@testable import SettingsStorage
 
 /// ⌘T, down and up.
 let newTab: [Input] = [
@@ -24,13 +24,18 @@ let newTab: [Input] = [
 @MainActor
 final class ModelBench {
   let clock = ManualClock(startingAtMs: 10_000)
-  let touches = PlayedTouches.Player()
+  let touches = MadeUpTrackpad.Player()
   let scrolling = MadeUpTap.Player()
   let desktop: WrittenDesktop
   let login: MadeUpLogin
   let folder: URL
   let model: AppModel
   private let user: User
+  private let log = Log()
+  /// What the app wrote into its log.
+  var logLines: [String] { log.lines.withLock { $0 } }
+
+  private final class Log: Sendable { let lines = Mutex<[String]>([]) }
 
   @MainActor private final class User { var allows = true }
 
@@ -38,7 +43,9 @@ final class ModelBench {
   /// up for a new tab.
   init(
     login: LoginState = .notHere, wantsLogin: Bool = true, allows: Bool = true,
-    folder: URL = FileManager.default.temporaryDirectory.appending(path: UUID().uuidString)
+    folder: URL = FileManager.default.temporaryDirectory.appending(path: UUID().uuidString),
+    savesForSure: Bool = true,
+    makeCore: @escaping AppModel.MakeCore = { try GestureCore(settings: $0) }
   ) {
     self.folder = folder
     desktop = WrittenDesktop(clock: clock)
@@ -46,24 +53,32 @@ final class ModelBench {
     user.allows = allows
     self.user = user
     self.login = MadeUpLogin(login)
-    let entries: [any ModuleEntry] = [TouchEntry(player: touches), WheelEntry()]
+    let entries: [any ModuleEntry] = [
+      TouchEntry(player: touches, clock: clock), WheelEntry(),
+    ]
     var first = AppSettings(defaultsOf: entries)
     first.opensAtLogin = wantsLogin
     first.file[section: "trackpad"][section: "four_finger_swipes"][section: "up"].set(
       "action", to: "new_tab")
+    var file = SettingsFile(folder: folder)
+    if !savesForSure { file.makeSure = { _ in true } }
     let keeper = SettingsKeeper(
-      file: SettingsFile(folder: folder), defaults: first.file, first: { first.file })
+      file: file, defaults: first.file, first: { first.file })
     let (clock, scrolling) = (clock, scrolling)
     model = AppModel(
       entries: entries, keeper: keeper, startNews: nil,
       permission: Permission(everyS: 0.02, isTrusted: { user.allows }), loginItem: self.login,
       desktop: desktop,
       scrollGate: ScrollGate(clock: clock, makeTap: { MadeUpTap(player: scrolling) }),
-      clock: clock)
+      clock: clock, makeCore: makeCore,
+      log: { [log] line in log.lines.withLock { $0.append(line) } })
   }
 
-  static func running() async -> ModelBench {
-    let bench = ModelBench()
+  static func running(
+    savesForSure: Bool = true,
+    makeCore: @escaping AppModel.MakeCore = { try GestureCore(settings: $0) }
+  ) async -> ModelBench {
+    let bench = ModelBench(savesForSure: savesForSure, makeCore: makeCore)
     await bench.model.start()
     bench.settle()
     bench.clock.advance(toMs: 20_000)
@@ -118,10 +133,13 @@ final class ModelBench {
 
 /// The trackpad with its real settings, but played touches.
 private struct TouchEntry: ModuleEntry {
-  let player: PlayedTouches.Player
+  let player: MadeUpTrackpad.Player
+  let clock: ManualClock
   private let real = TrackpadEntry()
 
-  init(player: PlayedTouches.Player) { self.player = player }
+  init(player: MadeUpTrackpad.Player, clock: ManualClock) {
+    (self.player, self.clock) = (player, clock)
+  }
 
   var id: String { real.id }
   var pageTitle: String { real.pageTitle }
@@ -130,7 +148,9 @@ private struct TouchEntry: ModuleEntry {
   var isOnAtFirst: Bool { real.isOnAtFirst }
   var defaults: SettingsSection { real.defaults }
   func makeModule() -> sending any Module {
-    PlayedTouches(id: real.id, player: player, needs: .heldBack)
+    TrackpadModule(
+      source: MadeUpTrackpad(player: player), clock: clock,
+      deviceWatch: MadeUpDeviceWatch(player: player))
   }
   func add(_ section: SettingsSection, to choices: inout GestureChoices) {
     real.add(section, to: &choices)

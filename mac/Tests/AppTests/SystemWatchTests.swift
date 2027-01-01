@@ -8,7 +8,7 @@ import Testing
 @MainActor struct SystemWatchTests {
   private func watched() async -> (ModelBench, SystemWatch, NotificationCenter) {
     let (bench, center) = (await ModelBench.running(), NotificationCenter())
-    let watch = SystemWatch(host: bench.model.host, actions: bench.model.actions, center: center)
+    let watch = SystemWatch(model: bench.model, center: center)
     return (bench, watch, center)
   }
   private func beginSwipe(_ bench: ModelBench, atMs: Double) {

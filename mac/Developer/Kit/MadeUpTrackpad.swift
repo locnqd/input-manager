@@ -12,9 +12,21 @@ public final class MadeUpTrackpad: TouchSource {
     fileprivate struct Receiver: Sendable {
       let report: @Sendable (RawTouch) -> Void
     }
+    fileprivate struct Watcher: Sendable { let changed: @Sendable () -> Void }
     fileprivate let receiver = Mutex<Receiver?>(nil)
+    fileprivate let watcher = Mutex<Watcher?>(nil)
+    fileprivate let starts = Mutex(0)
+    private let plugged = Mutex(true)
 
     public init() {}
+
+    public var timesStarted: Int { starts.withLock { $0 } }
+    public var isThere: Bool { plugged.withLock { $0 } }
+    /// The trackpad comes or goes, or is another one now.
+    public func plug(isThere: Bool) {
+      plugged.withLock { $0 = isThere }
+      watcher.withLock { $0 }?.changed()
+    }
 
     public var isOpen: Bool { receiver.withLock { $0 != nil } }
 
@@ -44,9 +56,21 @@ public final class MadeUpTrackpad: TouchSource {
 
   public init(player: Player) { self.player = player }
 
-  public func start(_ report: @escaping @Sendable (RawTouch) -> Void) {
+  public func start(_ report: @escaping @Sendable (RawTouch) -> Void) throws(ModuleProblem) {
+    guard player.isThere else { throw ModuleProblem("No trackpad found") }
+    player.starts.withLock { $0 += 1 }
     player.receiver.withLock { $0 = Player.Receiver(report: report) }
   }
 
   public func stop() { player.receiver.withLock { $0 = nil } }
+}
+
+/// Tells when the made-up trackpad comes or goes.
+public final class MadeUpDeviceWatch: DeviceWatching {
+  private let player: MadeUpTrackpad.Player
+  public init(player: MadeUpTrackpad.Player) { self.player = player }
+  public func start(_ changed: @escaping @Sendable () -> Void) {
+    player.watcher.withLock { $0 = MadeUpTrackpad.Player.Watcher(changed: changed) }
+  }
+  public func stop() { player.watcher.withLock { $0 = nil } }
 }

@@ -190,7 +190,7 @@ import Testing
 
 extension AppSettings {
   /// As it comes back from the file.
-  fileprivate var saved: Self {
+  var saved: Self {
     var settings = self
     settings.file.set("version", to: 1)
     return settings

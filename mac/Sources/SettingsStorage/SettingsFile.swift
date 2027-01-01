@@ -32,19 +32,28 @@ public struct SettingsFile: Sendable {
     Darwin.write($0, $1.baseAddress, $1.count)
   }
 
+  /// Returns when the disk holds the file. Else a power cut could leave the new
+  /// name on an empty one.
+  var makeSure: @Sendable (Int32) -> Bool = { fcntl($0, F_FULLFSYNC) == 0 || fsync($0) == 0 }
+
   public init(folder: URL) {
     url = folder.appending(path: "settings.json")
   }
 
-  public func read() -> Contents {
-    let data: Data
+  public func read() -> Contents { look().contents }
+
+  /// Also hands out the bytes, if there are any.
+  func look() -> (contents: Contents, data: Data?) {
     do {
-      guard let all = try load() else { return .nothing }
-      data = all
+      guard let data = try load() else { return (.nothing, nil) }
+      return (Self.understand(data), data)
     } catch {
-      return .outOfReach(error.message)
+      return (.outOfReach(error.message), nil)
     }
-    guard data.count <= Self.mostBytes,
+  }
+
+  private static func understand(_ data: Data) -> Contents {
+    guard data.count <= mostBytes,
       let settings = try? JSONDecoder().decode(SettingsSection.self, from: data)
     else { return .broken }
     guard settings.values["version"] != nil else { return .settings(settings) }
@@ -52,8 +61,9 @@ public struct SettingsFile: Sendable {
     return version > Double(Self.version) ? .newer : .settings(settings)
   }
 
-  /// If it fails, the file is as it was.
-  public func replace(with settings: SettingsSection) throws(Problem) {
+  /// Returns what the file holds now. If it fails, the file is as it was.
+  @discardableResult
+  public func replace(with settings: SettingsSection) throws(Problem) -> Data {
     var settings = settings
     settings.set("version", to: Double(Self.version))
     let encoder = JSONEncoder()
@@ -75,6 +85,7 @@ public struct SettingsFile: Sendable {
       defer { close(file) }
       try fill(file, with: data)
       try ask(rename(unfinished, target.path) == 0)
+      return data
     } catch {
       unlink(unfinished)
       throw error
@@ -131,6 +142,20 @@ public struct SettingsFile: Sendable {
     return data
   }
 
+  /// Where something happens when the file changes: its folder, and that of the
+  /// file that a link leads to.
+  var folders: [String] {
+    let own = url.deletingLastPathComponent().path
+    let linked = (try? target())?.deletingLastPathComponent().path
+    return Set([own, linked].compactMap { $0 }.map(Self.realPath)).sorted()
+  }
+
+  private static func realPath(_ path: String) -> String {
+    guard let real = realpath(path, nil) else { return path }
+    defer { free(real) }
+    return String(cString: real)
+  }
+
   /// The file itself, also if the user put a link to it there.
   private func target() throws(Problem) -> URL {
     if let path = realpath(url.path, nil) {
@@ -168,8 +193,7 @@ public struct SettingsFile: Sendable {
       try ask(count > 0)
       written += count
     }
-    // Else a power cut could leave the new name on an empty file.
-    try ask(fcntl(file, F_FULLFSYNC) == 0 || fsync(file) == 0)
+    try ask(makeSure(file))
   }
 
   private func mkdirIfMissing(_ folder: URL) -> Bool {

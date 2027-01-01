@@ -295,3 +295,7 @@ final class SettingsFileTests {
     #expect(settings[section: "section"] == SettingsSection())
   }
 }
+
+extension SettingsKeeper {
+  fileprivate mutating func change(to settings: SettingsSection) { change { $0 = settings } }
+}

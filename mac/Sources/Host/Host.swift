@@ -161,7 +161,11 @@ extension Host {
   }
 
   /// Opens all devices anew, such as after the Mac slept.
-  public func restartModules() {
+  public nonisolated func restartModules() {
+    queue.async { self.assumeIsolated { $0.openAllAnew() } }
+  }
+
+  private func openAllAnew() {
     log("opening all devices anew")
     for index in slots.indices { stop(index) }
     // It could not be opened. Maybe it can now.

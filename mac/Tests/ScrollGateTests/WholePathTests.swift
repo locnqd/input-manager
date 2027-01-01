@@ -208,7 +208,8 @@ struct WholePathTests {
 
   @Test func itOpensAnewAfterTheMacSlept() async {
     let bench = await PathBench(mouse: true)
-    await bench.host.restartModules()
+    bench.host.restartModules()
+    bench.host.settle()
     bench.host.settle()
     #expect(bench.scrolling.isOpen)
     #expect(bench.wheelIsTurned)

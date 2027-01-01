@@ -59,7 +59,8 @@ struct SwitchingTests {
     let sends = Mutex<[Send]>([])
     await bench.host.register(LeakyModule { send in sends.withLock { $0.append(send) } })
     await bench.host.setEnabled(true)
-    await bench.host.restartModules()
+    bench.host.restartModules()
+    bench.host.settle()
 
     let (old, new) = sends.withLock { ($0[0], $0[1]) }
     let touch = ModuleEvent.touch(bench.report(fingers: 3, atMs: 1000))
@@ -99,7 +100,8 @@ struct SecondTryTests {
     let device = LateModule.Device()
     let bench = await bench(device)
     device.isThere.withLock { $0 = true }
-    await bench.host.restartModules()
+    bench.host.restartModules()
+    bench.host.settle()
     #expect(bench.status?.modules.first?.problem == nil)
   }
 

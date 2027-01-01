@@ -1,3 +1,5 @@
+import Foundation
+
 /// The settings in use, and how they stand with the file. A file that this app
 /// does not understand is never replaced unless it is kept under another name.
 public struct SettingsKeeper: Sendable {
@@ -13,6 +15,8 @@ public struct SettingsKeeper: Sendable {
   /// quits.
   public enum Trouble: Equatable, Sendable {
     case newerFile
+    /// Somebody damaged it while the app was running. It may be half edited.
+    case brokenFile
     case cannotRead(String)
     case cannotSave(String)
   }
@@ -20,16 +24,21 @@ public struct SettingsKeeper: Sendable {
   public private(set) var settings: SettingsSection
   public private(set) var start = Start.usual
   public private(set) var trouble: Trouble?
-  private let file: SettingsFile
+  public let file: SettingsFile
+  /// What the file held when it was last read or written. Nil if it held
+  /// nothing that the app could use.
+  private var known: Data?
 
   /// `defaults` count when there is a file that cannot be used. `first` makes
   /// the settings for the very first start, and is not called otherwise.
   public init(file: SettingsFile, defaults: SettingsSection, first: () -> SettingsSection) {
     self.file = file
     settings = defaults
-    switch file.read() {
+    let (contents, data) = file.look()
+    switch contents {
     case .settings(let settings):
       self.settings = settings
+      known = data
     case .nothing:
       start = .first
       settings = first()
@@ -49,10 +58,31 @@ public struct SettingsKeeper: Sendable {
   }
 
   /// The new settings count from now on, whether they can be saved or not.
-  public mutating func change(to settings: SettingsSection) {
-    guard settings != self.settings else { return }
-    self.settings = settings
-    if mayReplaceFile { save() }
+  public mutating func change(_ edit: (inout SettingsSection) -> Void) {
+    look()
+    let before = settings
+    edit(&settings)
+    if settings != before, mayReplaceFile { save() }
+  }
+
+  /// Takes over what somebody else wrote into the file. What the app cannot use
+  /// it leaves alone, and goes on with the settings that it has. If the file is
+  /// gone, the next change writes it again.
+  public mutating func look() {
+    let (contents, data) = file.look()
+    if contents != .nothing, data != nil, data == known { return }
+    known = nil
+    switch contents {
+    case .nothing:
+      if !mayReplaceFile { trouble = nil }
+    case .settings(let settings):
+      self.settings = settings
+      known = data
+      trouble = nil
+    case .broken: trouble = .brokenFile
+    case .newer: trouble = .newerFile
+    case .outOfReach(let reason): trouble = .cannotRead(reason)
+    }
   }
 
   /// What the user can do about the trouble: a file that this app cannot use
@@ -77,13 +107,13 @@ public struct SettingsKeeper: Sendable {
   private var mayReplaceFile: Bool {
     switch trouble {
     case nil, .cannotSave: true
-    case .newerFile, .cannotRead: false
+    case .newerFile, .brokenFile, .cannotRead: false
     }
   }
 
   private mutating func save() {
     do {
-      try file.replace(with: settings)
+      known = try file.replace(with: settings)
       trouble = nil
     } catch {
       trouble = .cannotSave(error.message)

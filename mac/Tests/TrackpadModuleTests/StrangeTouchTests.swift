@@ -16,21 +16,10 @@ private final class StrangeBench {
   let clock = ManualClock(startingAtMs: 10_000)
   let player = MadeUpTrackpad.Player()
   let host: Host
-  let devices = Devices()
   private let seen = Seen()
   private final class Seen: Sendable {
     let actions = Mutex<[String]>([])
     let status = Mutex<HostStatus?>(nil)
-  }
-
-  final class Devices: DeviceWatching, Sendable {
-    private struct Listener: Sendable { let changed: @Sendable () -> Void }
-    private let listener = Mutex<Listener?>(nil)
-    func start(_ changed: @escaping @Sendable () -> Void) {
-      listener.withLock { $0 = Listener(changed: changed) }
-    }
-    func stop() { listener.withLock { $0 = nil } }
-    func change() { listener.withLock { $0 }?.changed() }
   }
 
   private static var copyOnTap: Settings {
@@ -53,7 +42,8 @@ private final class StrangeBench {
 
   private func register() async {
     let module = TrackpadModule(
-      source: MadeUpTrackpad(player: player), clock: clock, deviceWatch: devices)
+      source: MadeUpTrackpad(player: player), clock: clock,
+      deviceWatch: MadeUpDeviceWatch(player: player))
     await host.register(module)
   }
 
@@ -155,7 +145,7 @@ struct StrangeTouchTests {
   @Test func aTrackpadThatComesOrGoesEndsTheTouchAndNothingElse() async {
     let bench = await StrangeBench()
     bench.touch(4, atMs: 21_000)
-    bench.devices.change()
+    bench.player.plug(isThere: true)
     bench.host.settle()
     #expect(bench.player.isOpen)
     bench.touch(4, atMs: 21_030)
