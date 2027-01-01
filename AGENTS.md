@@ -1,6 +1,6 @@
 # About this project
 
-Input Manager is a macOS menu bar app that turns trackpad gestures into actions and tames mouse scrolling, for people who want to choose what each gesture does.
+Input Manager is a macOS menu bar app that turns trackpad gestures into actions, tames mouse scrolling and changes what keys do, for people who want to choose what each gesture does.
 
 Read [`docs/dev/explanation/how-touches-become-actions.md`](docs/dev/explanation/how-touches-become-actions.md) before you change `core/`, and [`docs/dev/explanation/how-the-app-fits-together.md`](docs/dev/explanation/how-the-app-fits-together.md) before you change `mac/`.
 
@@ -29,6 +29,8 @@ Run them in the top folder.
 - Each block of scrolling carries its own end, counted from the time of the touch. Nothing may depend on somebody lifting it.
 - Every key and click goes through `Desktop.post`. Logs never hold selected text, clipboard contents or addresses.
 - **Never run `scripts/try-live.sh`, `scripts/guarded-run.sh` or `unattended-run` unless the user said yes to it this time.** They press real keys and stop real scrolling. Tests use a made-up `Desktop` and a made-up `ScrollTap`.
+- Only `KeyTables` hands a table of changed keys to macOS, and only after `TableRecord` has noted it. No key is listened to. `IOHIDRequestAccess` is called only from the button on the page.
+- **Never change a key of this Mac or ask for a permission in a test or a trial,** unless the user said yes to it this time. Tests use `MadeUpKeyboards`.
 - A module reads and writes only its own section of the settings file, and leaves names there that it does not know.
 - Tests and trials never touch the real settings: start the app with `--settings-folder FOLDER`, and [without the real trackpad](docs/dev/how-to/start-a-trial-copy.md) if it only has to run. No test reads the preferences of MacGesture.
 - No outside packages, neither in Rust nor in Swift.
@@ -43,7 +45,7 @@ Run them in the top folder.
 | Test of a gesture | `core/tests/`: `gestures.rs` for what should happen, `quirks.rs` for what may surprise, `not_as_in_macgesture.rs` for what differs on purpose, `broken_input.rs` for wrong data, `scrolling.rs` |
 | Tool for developers | `core/examples/` in Rust, `mac/Developer/` in Swift |
 | Swift code | `mac/Sources/`, one folder per target, listed in `mac/Package.swift` |
-| Module for a device | `mac/Sources/Modules/`, with its page and its settings, and one line in `mac/Sources/App/AllModules.swift`. That is all only for a module that sends touches or says what scrolling needs, see [below](#another-kind-of-module) |
+| Module for a device | `mac/Sources/Modules/`, with its page and its settings, and one line in `mac/Sources/App/AllModules.swift`. [All places it touches](docs/dev/how-to/add-a-module.md) |
 | Swift test | `mac/Tests/` |
 | Script | `scripts/` |
 | Picture for a page | `docs/images/`, see [how to make one](docs/dev/how-to/make-pictures.md) |
@@ -53,7 +55,7 @@ Run them in the top folder.
 Create a folder when its first file arrives, unless it is already there with a `README.md` that says what goes in. When a command or a place changes, change it here in the same commit.
 
 ### Another kind of module
-A module for anything else, such as the buttons of a mouse or the keyboard, needs two things that do not exist today:
+A module that only sets something up in macOS, as the keyboard does, needs nothing more. One that starts actions without a trackpad gesture, such as with the buttons of a mouse, needs two things that do not exist today:
 
 - **A kind of event** in `ModuleEvent` (`mac/Sources/Host/Module.swift`), and what the Host does with it.
 - **A way to start an action without a trackpad gesture.** The Host runs only what the core answers, and the core understands only touches. `ActionQueue.run` and the log take a `Gesture`, which is a tap or a swipe, and custom shortcuts are kept by `Gesture`.

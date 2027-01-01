@@ -2,14 +2,14 @@
 
 # Input Manager
 
-A macOS menu bar app for trackpad gestures and mouse scrolling, built from modules that run only when they are switched on.
+A macOS menu bar app for trackpad gestures, mouse scrolling and changed keys, built from modules that run only when they are switched on.
 
-**Work in progress: there is no download yet.** You can [build the app yourself](#install-it). It turns trackpad gestures into actions, keeps swipes from scrolling the page, and can reverse the mouse wheel. It needs macOS 27 or later.
+**Work in progress: there is no download yet.** You can [build the app yourself](#install-it). It turns trackpad gestures into actions, keeps swipes from scrolling the page, can reverse the mouse wheel, and can [change what a key does](docs/user/how-to/change-keys.md) on each keyboard. It needs macOS 27 or later.
 
 <p align="center">
   <picture>
     <source media="(prefers-color-scheme: dark)" srcset="docs/images/panel-dark.webp">
-    <img src="docs/images/panel-light.webp" width="346" alt="The panel at the menu bar icon: a main switch, the trackpad gestures running, the mouse wheel off">
+    <img src="docs/images/panel-light.webp" width="346" alt="The panel at the menu bar icon: a main switch, the trackpad gestures running, the mouse wheel and the changed keys off">
   </picture>
 </p>
 
