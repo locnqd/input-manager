@@ -34,6 +34,8 @@ public actor Host {
     var isOn = true
     var isRunning = false
     var problem: ModuleProblem?
+    /// What the module said itself. It runs all the same.
+    var trouble: ModuleProblem?
     var scrollNeeds: ScrollNeeds = []
     /// It could not start, which may be over soon: a trackpad comes back.
     var isTriedAgain = false
@@ -135,7 +137,8 @@ extension Host {
     update()
   }
 
-  /// Switching a module on again also clears its problem and that of scrolling.
+  /// Switching a module on again also clears its problem and that of scrolling. A
+  /// module in trouble starts anew for that.
   public func setModule(_ id: String, isOn: Bool) {
     guard let index = slots.firstIndex(where: { $0.module.id == id }) else { return }
     slots[index].isOn = isOn
@@ -143,6 +146,7 @@ extension Host {
     slots[index].isTriedAgain = false
     slots[index].faultsAtMs = []
     slots[index].silencesAtMs = []
+    if slots[index].trouble != nil { stop(index) }
     forgetScrollProblem()
     update()
   }
@@ -256,7 +260,7 @@ extension Host {
     let modules = slots.map {
       HostStatus.Module(
         id: $0.module.id, title: $0.module.title, isOn: $0.isOn, problem: $0.problem,
-        changesScrolling: !$0.scrollNeeds.isEmpty)
+        trouble: $0.trouble, changesScrolling: !$0.scrollNeeds.isEmpty)
     }
     let status = HostStatus(
       isEnabled: isEnabled, modules: modules, scrollProblem: scrollProblem)
@@ -308,6 +312,7 @@ extension Host {
     slots[index].module.stop()
     slots[index].isRunning = false
     slots[index].scrollNeeds = []
+    slots[index].trouble = nil
     slots[index].looksAtMs = []
     setDeviceLook()
     touches.moduleStopped(index)
@@ -495,6 +500,11 @@ extension Host {
       slots[index].scrollNeeds = needs
       update()
     case .devicesChanged: planLooks(at: index)
+    case .trouble(let problem):
+      guard problem != slots[index].trouble else { return }
+      slots[index].trouble = problem
+      log("\(slots[index].module.id): \(problem?.message ?? "all works again")")
+      update()
     }
   }
 

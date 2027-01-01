@@ -44,6 +44,14 @@ struct PanelContentTests {
         == ["Off"])
   }
 
+  @Test func aModuleThatRunsWithTroubleSaysWhatIsMissing() {
+    var module = trackpad
+    module.trouble = ModuleProblem("1 key waits")
+    let panel = PanelContent(isEnabled: true, hasPermission: true, modules: [module])
+    #expect(panel.modules.map(\.state) == ["1 key waits"])
+    #expect(panel.modules.allSatisfy(\.hasProblem) && panel.isActive)
+  }
+
   /// Nothing is open then.
   @Test func duringSleepNothingIsSaidToRun() {
     let panel = PanelContent(

@@ -104,7 +104,7 @@ extension PanelContent.Module {
       state = "Off, because Input Manager is off"
     } else if !hasPermission {
       state = "Needs permission"
-    } else if let problem = module.problem {
+    } else if let problem = module.problem ?? (isAsleep ? nil : module.trouble) {
       state = problem.message
       hasProblem = true
     } else if isAsleep {
@@ -190,8 +190,8 @@ extension PanelContent.Notice {
     self.init(
       text: """
         The settings file has entries that Input Manager cannot use: \(list). The default or \
-        the nearest number allowed counts instead, and an unknown action or shortcut \
-        does nothing. Before the app replaces such an entry, it keeps a copy of the file.
+        the nearest number allowed counts instead, and an unknown action, \
+        shortcut or key does nothing. Before the app replaces such an entry, it keeps a copy of the file.
         """,
       buttons: [Button("Show in Finder", .showSettingsFile)])
   }

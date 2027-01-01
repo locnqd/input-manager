@@ -20,8 +20,9 @@ public protocol Module: AnyObject {
   /// timer.
   func stop()
 
-  /// Whether the devices that are there now are not the ones that it opened. Only
-  /// asked while it is on.
+  /// Whether the devices that are there now are not the ones that it opened, so
+  /// that it has to be started anew. Only asked while it is on. A module that can
+  /// take them in without that does so here and says no.
   func hasOtherDevices() -> Bool
 }
 
@@ -40,6 +41,9 @@ public enum ModuleEvent: Sendable {
   /// Something came or went. The Host looks a moment later whether the module has
   /// to be started anew.
   case devicesChanged
+  /// The module goes on, but part of what it should do does not work. Nil when
+  /// that is over. Replaces what it said before, as does a start.
+  case trouble(ModuleProblem?)
 }
 
 /// What a module needs to be done with scrolling. Who does it is not its
@@ -70,7 +74,7 @@ public struct TouchReport: Sendable {
   }
 }
 
-/// Why a module cannot run, in words for the user.
+/// Why a module, or a part of it, cannot run, in words for the user.
 public struct ModuleProblem: Error, Equatable, Sendable {
   public var message: String
 

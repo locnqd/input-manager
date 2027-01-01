@@ -7,17 +7,20 @@ public struct HostStatus: Equatable, Sendable {
     public var isOn: Bool
     /// Set if the Host had to switch the module off.
     public var problem: ModuleProblem?
+    /// Set if it runs, but not all of it works.
+    public var trouble: ModuleProblem?
     /// It runs, and holds back or turns scrolling.
     public var changesScrolling: Bool
 
     public init(
       id: String, title: String, isOn: Bool, problem: ModuleProblem? = nil,
-      changesScrolling: Bool = false
+      trouble: ModuleProblem? = nil, changesScrolling: Bool = false
     ) {
       self.id = id
       self.title = title
       self.isOn = isOn
       self.problem = problem
+      self.trouble = trouble
       self.changesScrolling = changesScrolling
     }
   }
