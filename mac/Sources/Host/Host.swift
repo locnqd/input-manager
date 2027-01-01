@@ -68,6 +68,7 @@ public actor Host {
   /// The module whose event the core saw last. A wake-up belongs to it too.
   private var latestSender: Int?
   private var touches = UnfinishedTouches()
+  private let inbox = Inbox()
 
   private var timer: (any HostTimer)?
   private var wakeAtMs: Double?
@@ -231,7 +232,7 @@ extension Host {
   /// Returns when all events that arrived so far are handled. Not to be called
   /// from the queue of the Host.
   public nonisolated func settle() {
-    queue.sync {}
+    queue.sync { assumeIsolated { $0.takeLetters() } }
   }
 
   /// Starts and stops modules, and the scroll gate with them, until all is as
@@ -436,18 +437,24 @@ extension Host {
 // MARK: - From an event to its commands
 
 extension Host {
-  /// Called by the modules, from any thread. The queue keeps the order.
+  /// Called by the modules, from any thread. The inbox keeps the order.
   private nonisolated func receive(_ event: ModuleEvent, from index: Int, run: Int) {
-    queue.async {
-      self.assumeIsolated { $0.handle(event, from: index, run: run) }
-    }
+    let letter = Inbox.Letter(event: event, sender: index, run: run, arrivedAtMs: clock.nowMs)
+    guard inbox.put(letter) else { return }
+    queue.async { self.assumeIsolated { $0.takeLetters() } }
   }
 
-  private func handle(_ event: ModuleEvent, from index: Int, run: Int) {
-    guard slots[index].isRunning, slots[index].run == run else { return }
-    switch event {
+  /// Comes before anything that a timer does: what arrived earlier counts first.
+  private func takeLetters() {
+    for letter in inbox.takeAll() { handle(letter) }
+  }
+
+  private func handle(_ letter: Inbox.Letter) {
+    let index = letter.sender
+    guard slots[index].isRunning, slots[index].run == letter.run else { return }
+    switch letter.event {
     case .touch(let report):
-      let isLet = touches.lets(report, from: index, nowMs: clock.nowMs)
+      let isLet = touches.lets(report, from: index, nowMs: letter.arrivedAtMs)
       if report.fingers == 0 || silenceCheck == nil { planSilenceCheck() }
       guard isLet else { return }
       wakeCore(untilMs: report.atMs)
@@ -474,9 +481,10 @@ extension Host {
     let timer =
       silenceCheck
       ?? clock.makeTimer(on: queue) { [weak self] in
-        // Reports that arrived while the Host was busy come first.
-        guard let self else { return }
-        queue.async { self.assumeIsolated { $0.checkSilence() } }
+        self?.assumeIsolated {
+          $0.takeLetters()
+          $0.checkSilence()
+        }
       }
     silenceCheck = timer
     timer.set(toMs: oldest + UnfinishedTouches.silenceMs + 1)
@@ -501,6 +509,7 @@ extension Host {
   }
 
   private func timerRang() {
+    takeLetters()
     // A timer that was set anew may still ring for its old time.
     guard let atMs = wakeAtMs, clock.nowMs >= atMs else { return setTimer(toMs: wakeAtMs) }
     wakeCore(atMs: atMs)
