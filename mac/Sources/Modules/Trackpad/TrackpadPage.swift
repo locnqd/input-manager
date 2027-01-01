@@ -44,7 +44,7 @@ struct TrackpadPage: View {
       NumberRow(
         "Time for the next tap",
         help:
-          "A double tap must begin within this time. A single tap waits just as long, if a double tap is set.",
+          "The next tap must end within this time. A single tap waits just as long, if a double tap is set.",
         number: settings.core.tap_window_ms, unit: "ms",
         range: InputCore.Settings.range(of: \.tap_window_ms), step: 10)
     }

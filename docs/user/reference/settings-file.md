@@ -97,7 +97,7 @@ Times are in milliseconds. Distances are parts of the trackpad: 0.03 is 3 % of i
 |---|---|---|---|
 | `taps.longer_than_ms` | 20 | 0 to 500 | A shorter touch is no tap |
 | `taps.at_most_ms` * | 120 | 50 to 1000 | A longer touch is no tap |
-| `taps.window_ms` * | 350 | 150 to 1000 | The time for the next tap |
+| `taps.window_ms` * | 350 | 150 to 1000 | The next tap must end within this time |
 | `taps.moves_less_than` * | 0.03 | 0.005 to 0.5 | Fingers that slide further make no tap |
 | `swipes.at_least_ms` | 10 | 0 to 1000 | A shorter swipe does not count |
 | `swipes.at_most_ms` | 3000 | 100 to 10000 | A longer swipe does not count |

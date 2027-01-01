@@ -47,7 +47,7 @@ If a double or triple tap has an action, a single tap has to wait to see whether
 |---|---|---|
 | Trackpad | Longest tap | Fingers that rest longer are no tap. Raise it if taps are missed |
 | Trackpad | Movement | How far fingers may slide during a tap, as part of the trackpad |
-| Trackpad | Time for the next tap | How long a double tap may take. Lower it if a single tap feels slow |
+| Trackpad | Time for the next tap | The second tap of a double tap must end within this time after the first. Lower it if a single tap feels slow |
 | Trackpad | Hold back scrolling during swipes | Keeps the page still while you swipe with 3 or 4 fingers |
 | Mouse | Reverse the mouse wheel | The wheel scrolls the classic way, and the trackpad keeps "Natural scrolling" |
 | App | Open at login | Works only while the app is in `/Applications`, not in a folder `Applications` of your own |
