@@ -120,7 +120,8 @@ extension PanelContent.Notice {
       let list = found.formatted(.list(type: .and).locale(Locale(identifier: "en")))
       var text = """
         Your settings from MacGesture are taken over: \(list). \
-        Quit MacGesture, or each gesture acts twice.
+        Quit MacGesture, or each gesture acts twice. It opens again when you log in, so remove \
+        it in System Settings too, under Login Items.
         """
       if !wasEnabled {
         text += " It was switched off, so Input Manager is off too. Turn it on above."
@@ -138,19 +139,21 @@ extension PanelContent.Notice {
 
   init(_ trouble: SettingsKeeper.Trouble) {
     let show = Button("Show in Finder", .showSettingsFile)
+    let keepsOld = "“Start a New File” keeps the old one under a name with the date."
     switch trouble {
     case .newerFile:
       self.init(
         text: """
-          A newer version of Input Manager wrote the settings file, so it is left alone. This \
-          version began with the defaults, and what you change lasts until you quit.
+          A newer version of Input Manager wrote the settings file, so it is left alone. Update \
+          Input Manager to use it. This version began with the defaults, and what you change \
+          lasts until you quit. \(keepsOld)
           """,
         buttons: [Button("Start a New File", .saveAnyway), show])
     case .cannotRead(let reason):
       self.init(
         text: """
           The settings file cannot be used, so it is left alone: \(reason). The app began with \
-          the defaults, and what you change lasts until you quit.
+          the defaults, and what you change lasts until you quit. \(keepsOld)
           """,
         buttons: [Button("Start a New File", .saveAnyway), show])
     case .cannotSave(let reason):

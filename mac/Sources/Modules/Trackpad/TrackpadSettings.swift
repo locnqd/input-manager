@@ -84,7 +84,8 @@ public struct TrackpadSettings: Sendable {
     if !(isUnknown && action == .none), let name = action.name { section.set("action", to: name) }
     if let shortcut = shortcuts[gesture] {
       shortcut.write(to: &section[section: "shortcut"])
-    } else {
+    } else if Shortcut(section[section: "shortcut"]) != nil {
+      // One that this app cannot read stays.
       section.remove("shortcut")
     }
   }

@@ -42,6 +42,19 @@ struct TrackpadSettingsTests {
     #expect(again.shortcuts == settings.shortcuts)
   }
 
+  @Test func aShortcutThatCannotBeReadStays() throws {
+    let before = try section(
+      #"{"four_finger_taps": {"once": {"shortcut": {"key": "F21", "modifiers": ["hyper"]}}}}"#)
+    var after = before
+    var settings = TrackpadSettings(before)
+    settings.core.tap_window_ms = 300
+    settings.write(to: &after)
+    let path = { (all: SettingsSection) in
+      all[section: "four_finger_taps"][section: "once"][section: "shortcut"]
+    }
+    #expect(path(after) == path(before))
+  }
+
   @Test func numbersLookAsTyped() {
     var section = SettingsSection()
     TrackpadSettings().write(to: &section)

@@ -231,8 +231,13 @@ extension AppModel {
   }
 
   /// As in MacGesture, it is on until the user decides. What the user switched
-  /// off in System Settings stays off.
+  /// off in System Settings stays off. If the file could not be used, nobody
+  /// knows what the user decided, so macOS is asked instead.
   private func registerAtLogin() {
+    guard keeper.knowsTheUser else {
+      if loginState != .notHere { change { $0.opensAtLogin = loginState == .on } }
+      return
+    }
     if settings.opensAtLogin, loginState == .off { turnLogin(on: true) }
   }
 

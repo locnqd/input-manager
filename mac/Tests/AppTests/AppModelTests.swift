@@ -161,6 +161,26 @@ import Testing
     bench.model.shutDown()
   }
 
+  /// The file is damaged, newer or out of reach.
+  @Test(arguments: [#"{"app": {"opens"#, #"{"version": 2}"#, nil], [LoginState.off, .on])
+  func withoutTheSettingsOfTheUserTheLoginItemStays(text: String?, before: LoginState) async throws
+  {
+    let folder = FileManager.default.temporaryDirectory.appending(path: UUID().uuidString)
+    let file = folder.appending(path: "settings.json")
+    try FileManager.default.createDirectory(
+      at: text == nil ? file : folder, withIntermediateDirectories: true)
+    if let text { try Data(text.utf8).write(to: file) }
+    for _ in 1...2 {
+      let bench = ModelBench(login: before, folder: folder)
+      await bench.model.start()
+      #expect(bench.login.state == before)
+      #expect(bench.login.timesTurned == 0)
+      #expect(bench.model.settings.opensAtLogin == (before == .on))
+      bench.model.obey(.saveAnyway)
+      bench.model.shutDown()
+    }
+  }
+
   @Test func theUserSwitchesItOffForGood() async {
     let bench = ModelBench(login: .on)
     bench.model.setOpensAtLogin(false)
