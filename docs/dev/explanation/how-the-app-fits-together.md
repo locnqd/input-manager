@@ -25,7 +25,8 @@ Four fingers tap once. One tap is set to copy and two taps to something else, so
 | 0 | Four fingers land. macOS calls the Trackpad module, and calls it again about every 8 ms |
 | 0 | The module finds the four positions and sends them to the Host. The Host puts them in its queue and asks the core |
 | 0 | The core answers "block all scrolling" and "wake me". The Host passes the first on to the scroll gate and sets its timer for the second |
-| 64 | The first finger lifts. It is a tap, but nothing runs yet |
+| 8 to 56 | The same fingers are still down. Nothing can happen yet, so these reports [wait](#why-some-reports-wait), and the Host sleeps |
+| 64 | The first finger lifts. The Host gets this report and all that waited, and asks the core about each. It is a tap, but nothing runs yet |
 | 80 | The last finger lifts. The core answers "wake me after 350 ms" |
 | 430 | The timer rings. The Host asks the core, which answers "run copy" |
 | 430 | The Host hands "copy" to the action queue and is free again |
@@ -35,6 +36,18 @@ Four fingers tap once. One tap is set to copy and two taps to something else, so
 If only one tap is set, there is nothing to wait for: ⌘C is pressed at 64.
 
 What happens to scrolling meanwhile is on [its own page](how-scrolling-is-held-back.md).
+
+## Why some reports wait
+
+A trackpad reports 125 times a second while a finger is on it, also when you only move the pointer. The work on one report is tiny. What costs is waking the thread of the Host for it.
+
+A tap or a swipe ends when a finger lifts, so a report with the same fingers as the one before changes nothing at once. It waits in the `Inbox` of the Host. The Host is called when the number of fingers or the trackpad changes, for anything that is no touch, and when enough reports wait: 10, about 80 ms, or 25, about 200 ms, for one finger, which only moves the pointer. It then takes all of them in their order, each with its own time. Before the timer of the core or the check for a silent trackpad does anything, the Host takes what waits as well.
+
+So the core is asked the same questions in the same order as if nothing had waited, and every action runs at the same time. This is what can differ:
+
+- **An impossible place** reported by the same fingers is noticed later, by as long as the reports wait.
+- **Scrolling** is held back until 1 second after the last report that the Host *took*, not the last that came. If the core fails on a report that waited, scrolling is free up to about 80 ms later. If the trackpad falls silent right then, it can be up to about 960 ms later.
+- **A module is switched or started anew directly,** such as when a trackpad comes or goes: the reports that wait are dropped, and the core never hears of them. Its touch would have been dropped anyway. Before sleep, new settings and the end of the app, the Host takes them first.
 
 ## Late is worse than never
 

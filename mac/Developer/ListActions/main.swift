@@ -42,7 +42,9 @@ func listActions(of recording: Recording, settings: Settings) async -> String {
     clock.advance(toMs: frame.touch.atMs)
     collect()
     player.touch(frame.touch)
-    host.settle()
+    // Waits for the Host if it was called. Unlike `settle`, it leaves the reports
+    // that wait for the next one where they are, as in the app.
+    await host.setEnabled(true)
     shown = frame.prompt
     collect()
   }

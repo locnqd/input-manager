@@ -17,6 +17,8 @@ import Testing
     var counts: [String: Int] = [:]
     for first in stride(from: 0, to: days, by: 100) {
       let bench = await ModelBench.running(savesForSure: false)
+      // On the other days the Host takes each report at once.
+      bench.letsReportsWait = first % 200 == 0
       for seed in first..<min(first + 100, days) {
         let day = Day(seed: UInt64(seed), bench: bench)
         await day.pass()

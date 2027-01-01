@@ -27,6 +27,7 @@ final class Bench: Sendable {
     let dueAtMs = Mutex<[Double]>([])
     let timesDropped = Mutex(0)
     let status = Mutex<HostStatus?>(nil)
+    let questions = Mutex<[String]>([])
   }
 
   init(failure: Failure = Failure()) {
@@ -34,7 +35,11 @@ final class Bench: Sendable {
     self.seen = seen
     host = Host(
       clock: clock,
-      makeCore: { FragileCore(try GestureCore(settings: Bench.settings), failure) },
+      makeCore: {
+        FragileCore(try GestureCore(settings: Bench.settings), failure) { question in
+          seen.questions.withLock { $0.append(question) }
+        }
+      },
       runAction: { action, gesture, dueAtMs in
         seen.actions.withLock { $0.append("\(gesture) -> \(action.name ?? "unknown")") }
         seen.dueAtMs.withLock { $0.append(dueAtMs) }
@@ -64,6 +69,8 @@ final class Bench: Sendable {
   /// When each of the actions was due.
   var dueAtMs: [Double] { seen.dueAtMs.withLock { $0 } }
   var timesDropped: Int { seen.timesDropped.withLock { $0 } }
+  /// Everything that the core was asked.
+  var questions: [String] { seen.questions.withLock { $0 } }
   var status: HostStatus? { seen.status.withLock { $0 } }
 
   func report(fingers: Int, atMs: Double, device: UInt64 = 1, up: Float = 0) -> TouchReport {
@@ -99,6 +106,8 @@ final class Bench: Sendable {
 /// Makes the core fail at its next question.
 final class Failure: Sendable {
   private let due = Mutex(false)
+  /// What comes in just then.
+  let meanwhile = Mutex<(@Sendable () -> Void)?>(nil)
   var isDue: Bool {
     get { due.withLock { $0 } }
     set { due.withLock { $0 = newValue } }
@@ -108,20 +117,24 @@ final class Failure: Sendable {
 final class FragileCore: Recognizer {
   private let core: GestureCore
   private let failure: Failure
+  private let asked: (String) -> Void
 
-  init(_ core: GestureCore, _ failure: Failure) {
+  init(_ core: GestureCore, _ failure: Failure, asked: @escaping (String) -> Void) {
     self.core = core
     self.failure = failure
+    self.asked = asked
   }
 
   func touch(
     atMs: Double, device: UInt64, fingers: Int32, points: [Point]
   ) throws -> [Command] {
+    asked("touch \(atMs) \(device) \(fingers) \(points)")
     try failIfDue()
     return try core.touch(atMs: atMs, device: device, fingers: fingers, points: points)
   }
 
   func wake(atMs: Double) throws -> [Command] {
+    asked("wake \(atMs)")
     try failIfDue()
     return try core.wake(atMs: atMs)
   }
@@ -129,6 +142,7 @@ final class FragileCore: Recognizer {
   private func failIfDue() throws {
     guard failure.isDue else { return }
     failure.isDue = false
+    failure.meanwhile.withLock { $0 }?()
     throw GestureCore.Failure.broken
   }
 }
