@@ -15,11 +15,22 @@ let package = Package(
         .unsafeFlags([Context.packageDirectory + "/../core/target/release/libinput_core.a"])
       ]
     ),
+    // The settings file. It knows nothing about what the settings mean.
+    .target(name: "SettingsStorage"),
     // Stands between the modules, the core and the actions.
-    .target(name: "Host", dependencies: ["InputCore"]),
+    .target(name: "Host", dependencies: ["InputCore", "SettingsStorage"]),
+    // What a module hands to the app: itself, its settings and its page.
+    .target(name: "ModuleKit", dependencies: ["Host", "InputCore", "SettingsStorage", "Actions"]),
     .target(
-      name: "TrackpadModule", dependencies: ["Host", "InputCore"], path: "Sources/Modules/Trackpad"),
-    .target(name: "MouseModule", dependencies: ["Host"], path: "Sources/Modules/Mouse"),
+      name: "TrackpadModule",
+      dependencies: ["ModuleKit", "Host", "InputCore", "SettingsStorage", "Actions"],
+      path: "Sources/Modules/Trackpad"),
+    .target(
+      name: "MouseModule", dependencies: ["ModuleKit", "Host", "SettingsStorage"],
+      path: "Sources/Modules/Mouse"),
+    // Reads the settings of MacGesture, for the first start.
+    .target(
+      name: "OldApp", dependencies: ["TrackpadModule", "InputCore", "Actions"]),
     // The one place that scroll events go through.
     .target(name: "ScrollGate", dependencies: ["Host", "InputCore"]),
     // Keys, clicks, clipboard, links.
@@ -28,7 +39,8 @@ let package = Package(
     .executableTarget(
       name: "InputManager",
       dependencies: [
-        "Host", "TrackpadModule", "MouseModule", "ScrollGate", "Actions", "InputCore",
+        "Host", "ModuleKit", "TrackpadModule", "MouseModule", "OldApp", "SettingsStorage",
+        "ScrollGate", "Actions", "InputCore",
       ],
       path: "Sources/App"),
 
@@ -36,7 +48,8 @@ let package = Package(
     .target(
       name: "DeveloperKit",
       dependencies: [
-        "Host", "TrackpadModule", "MouseModule", "ScrollGate", "Actions", "InputCore",
+        "Host", "TrackpadModule", "MouseModule", "ScrollGate", "Actions", "InputCore", "OldApp",
+        "SettingsStorage",
       ],
       path: "Developer/Kit"),
     .executableTarget(
@@ -55,18 +68,27 @@ let package = Package(
       path: "Developer/UnattendedRun", exclude: ["touches.jsonl"]),
 
     .testTarget(name: "InputCoreTests", dependencies: ["InputCore"]),
-    .testTarget(name: "HostTests", dependencies: ["Host", "DeveloperKit", "InputCore"]),
+    .testTarget(name: "SettingsStorageTests", dependencies: ["SettingsStorage"]),
+    .testTarget(
+      name: "HostTests", dependencies: ["Host", "DeveloperKit", "InputCore", "SettingsStorage"]),
     .testTarget(name: "ActionsTests", dependencies: ["Actions", "InputCore"]),
     .testTarget(
       name: "TrackpadModuleTests",
-      dependencies: ["TrackpadModule", "DeveloperKit", "Host", "InputCore"]),
+      dependencies: [
+        "TrackpadModule", "DeveloperKit", "Host", "InputCore", "Actions", "SettingsStorage",
+      ]),
+    .testTarget(
+      name: "OldAppTests", dependencies: ["OldApp", "TrackpadModule", "InputCore", "Actions"]),
     .testTarget(name: "MouseModuleTests", dependencies: ["MouseModule", "Host"]),
     .testTarget(
       name: "ScrollGateTests",
       dependencies: ["ScrollGate", "MouseModule", "DeveloperKit", "Host", "Actions", "InputCore"]),
     .testTarget(
       name: "AppTests",
-      dependencies: ["InputManager", "DeveloperKit", "Host", "InputCore", "ScrollGate"]),
+      dependencies: [
+        "InputManager", "ModuleKit", "TrackpadModule", "MouseModule", "OldApp", "SettingsStorage",
+        "DeveloperKit", "Host", "InputCore", "Actions", "ScrollGate",
+      ]),
     .testTarget(
       name: "UnattendedRunTests",
       dependencies: ["unattended-run", "DeveloperKit", "ScrollGate", "Actions", "InputCore"]),

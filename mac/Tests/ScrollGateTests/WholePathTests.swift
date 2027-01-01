@@ -181,7 +181,10 @@ struct WholePathTests {
     #expect(!bench.fingersScroll)
     var settings = PathBench.settings
     settings.four_finger_swipes.enabled = false
-    await bench.host.replaceCore { [settings] in try GestureCore(settings: settings) }
+    bench.host.change(
+      to: HostSettings(
+        isEnabled: true, makeCore: { [settings] in try GestureCore(settings: settings) }))
+    bench.host.settle()
     #expect(bench.fingersScroll)
     bench.touch(4, atMs: 20_008)
     #expect(bench.fingersScroll)

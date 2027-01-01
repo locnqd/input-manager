@@ -187,6 +187,28 @@ struct SearchTests {
   }
 }
 
+struct ChangedSettingsTests {
+  /// Something slow is under way while the user changes a shortcut.
+  @Test func whatWaitsIsDroppedAndTheNextActionFollowsTheNewSettings() {
+    let desktop = SlowDesktop()
+    var settings = ActionSettings()
+    settings.customShortcuts[gesture] = Shortcut(kVK_ANSI_1, [])
+    let queue = ActionQueue(desktop: desktop, settings: settings)
+    queue.run(.undo, for: gesture, dueAtMs: desktop.nowMs)
+    while desktop.fake.log.isEmpty { Thread.sleep(forTimeInterval: 0.001) }
+    queue.run(.customShortcut, for: gesture, dueAtMs: desktop.nowMs)
+    settings.customShortcuts[gesture] = Shortcut(kVK_ANSI_2, [])
+    queue.change(to: settings)
+    queue.settle()
+    #expect(desktop.fake.log.count == 2, "only the key that was begun")
+
+    queue.run(.customShortcut, for: gesture, dueAtMs: desktop.nowMs)
+    queue.settle()
+    #expect(desktop.fake.log.dropFirst(2).allSatisfy { $0.contains(" \(kVK_ANSI_2) ") })
+    #expect(desktop.fake.log.count == 4)
+  }
+}
+
 struct LinkTests {
   private let address = URL(string: "https://example.com/a")!
   private let browser = FrontApp(processID: 1, bundleURL: nil, isBrowser: true, isChromium: false)
@@ -346,7 +368,7 @@ private final class SlowDesktop: Desktop {
   var clipboard: any Clipboard { fake.clipboard }
   var pointer: CGPoint { fake.pointer }
   var nowMs: Double { fake.nowMs }
-  var frontAppSinceMs: Double { fake.frontAppSinceMs }
+  func isSameAppInFront(asAtMs ms: Double) -> Bool { fake.isSameAppInFront(asAtMs: ms) }
   func sleep(ms: Double) {
     Thread.sleep(forTimeInterval: ms / 1000)
     fake.sleep(ms: ms)

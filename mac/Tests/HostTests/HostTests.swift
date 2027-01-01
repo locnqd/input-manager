@@ -1,5 +1,6 @@
 import DeveloperKit
 import InputCore
+import SettingsStorage
 import Synchronization
 import Testing
 
@@ -224,8 +225,7 @@ struct NewCoreTests {
     bench.clock.advance(toMs: 1200)
     var settings = Bench.settings
     settings.block_scroll_during_swipes = false
-    let other = settings
-    await bench.host.replaceCore { try GestureCore(settings: other) }
+    bench.change(to: settings)
     #expect(await bench.host.scrollBlock == .nothing)
     #expect(bench.clock.ringsAtMs == nil)
 
@@ -244,7 +244,7 @@ struct NewCoreTests {
       failure.isDue = true
       bench.touch(fingers: 3, atMs: 1400)
     } else {
-      await bench.host.replaceCore { try GestureCore(settings: Bench.settings) }
+      bench.change()
     }
     bench.touch(fingers: 3, atMs: 1408)
     bench.touch(fingers: 2, atMs: 1438)
@@ -284,7 +284,7 @@ struct NewCoreTests {
   @Test func aTouchWhoseEndNeverCameIsForgotten() async {
     let bench = await Bench.running()
     bench.touch(fingers: 3, atMs: 1000)
-    await bench.host.replaceCore { try GestureCore(settings: Bench.settings) }
+    bench.change()
     bench.tap(fingers: 3, atMs: 2100)
     #expect(bench.actions.count == 1)
   }
@@ -293,7 +293,7 @@ struct NewCoreTests {
   /// show that they were down before.
   @Test func fingersThatLandTogetherOnANewCoreCount() async {
     let bench = await Bench.running()
-    await bench.host.replaceCore { try GestureCore(settings: Bench.settings) }
+    bench.change()
     bench.tap(fingers: 3, atMs: 1000)
     #expect(bench.actions.count == 1)
   }
@@ -301,9 +301,115 @@ struct NewCoreTests {
   @Test func anotherTrackpadIsNotLeftOut() async {
     let bench = await Bench.running()
     bench.touch(fingers: 3, atMs: 1000)
-    await bench.host.replaceCore { try GestureCore(settings: Bench.settings) }
+    bench.change()
     bench.tap(fingers: 3, atMs: 1010, device: 2)
     #expect(bench.actions.count == 1)
+  }
+}
+
+/// What the user changes in the window counts at once, and nothing comes out of
+/// it.
+struct ChangedSettingsTests {
+  private final class Notes: Sendable {
+    let lines = Mutex<[String]>([])
+    func write(_ line: String) { lines.withLock { $0.append(line) } }
+  }
+
+  /// Writes down what it is told.
+  private final class Listener: Module {
+    let id: String
+    let title = "Listener"
+    private let notes: Notes
+    init(_ id: String, _ notes: Notes) { (self.id, self.notes) = (id, notes) }
+    func take(_ settings: SettingsSection) {
+      notes.write("\(id) takes \(settings.number("speed") ?? 0)")
+    }
+    func start(sending _: @escaping @Sendable (ModuleEvent) -> Void) throws(ModuleProblem) {
+      notes.write("\(id) starts")
+    }
+    func stop() { notes.write("\(id) stops") }
+  }
+
+  private func speed(_ speed: Double) -> SettingsSection {
+    var section = SettingsSection()
+    section.set("speed", to: speed)
+    return section
+  }
+
+  @Test func eachModuleGetsItsOwnSectionBeforeItStarts() async {
+    let notes = Notes()
+    let bench = Bench()
+    await bench.host.register(Listener("a", notes), isOn: false)
+    await bench.host.register(Listener("b", notes))
+    bench.host.change(
+      to: HostSettings(
+        isEnabled: true, modulesOn: ["a": true, "b": false, "gone": true],
+        sections: ["a": speed(3), "gone": speed(4)],
+        makeCore: { try GestureCore(settings: Bench.settings) },
+        changeActions: { notes.write("actions change") }))
+    bench.host.settle()
+    #expect(notes.lines.withLock { $0 } == ["actions change", "a takes 3.0", "a starts"])
+    #expect(bench.status?.modules.map(\.isOn) == [true, false])
+  }
+
+  @Test func aTapThatWaitsForASecondOneRunsNothing() async {
+    let bench = await Bench.running()
+    bench.tap(fingers: 4, atMs: 1000)
+    #expect(bench.clock.ringsAtMs != nil)
+    let dropped = bench.timesDropped
+    bench.change()
+    #expect(bench.clock.ringsAtMs == nil)
+    #expect(bench.timesDropped > dropped, "what waits in the action queue goes too")
+    bench.clock.advance(toMs: 3000)
+    #expect(bench.actions.isEmpty)
+  }
+
+  @Test func aSwipeUnderWayRunsNothing() async {
+    let bench = await Bench.running()
+    for step in 0...5 {
+      bench.touch(fingers: 4, atMs: 1000 + Double(step) * 8, up: Float(step) * 0.02)
+    }
+    #expect(await bench.host.scrollBlock == .everything)
+    bench.change()
+    #expect(await bench.host.scrollBlock == .nothing)
+    for step in 6...20 {
+      bench.touch(fingers: 4, atMs: 1000 + Double(step) * 8, up: Float(step) * 0.02)
+    }
+    bench.touch(fingers: 0, atMs: 1200)
+    #expect(bench.actions.isEmpty)
+    #expect(await bench.host.scrollBlock == .nothing)
+  }
+
+  @Test func ofTwoQuickChangesTheLastOneCounts() async {
+    let bench = await Bench.running()
+    var settings = Bench.settings
+    for action in [Action.paste, .undo] {
+      settings.three_finger_taps.once = action
+      let settings = settings
+      bench.host.change(
+        to: HostSettings(isEnabled: true, makeCore: { try GestureCore(settings: settings) }))
+    }
+    bench.tap(fingers: 3, atMs: 1000)
+    #expect(bench.actions == ["tap 3F x1 -> undo"])
+  }
+
+  /// Else every click in the window would try a module again that was switched
+  /// off for its faults.
+  @Test func aModuleThatFailedStaysOffUntilItIsSwitched() async {
+    let failure = Failure()
+    let bench = await Bench.running(failure: failure)
+    for ms in [1000.0, 1100, 1200] {
+      failure.isDue = true
+      bench.touch(fingers: 3, atMs: ms)
+      bench.touch(fingers: 0, atMs: ms + 50)
+    }
+    #expect(bench.status?.modules.first?.problem != nil)
+    bench.host.change(
+      to: HostSettings(
+        isEnabled: true, modulesOn: ["played": true],
+        makeCore: { try GestureCore(settings: Bench.settings) }))
+    bench.host.settle()
+    #expect(bench.status?.modules.first?.problem != nil)
   }
 }
 

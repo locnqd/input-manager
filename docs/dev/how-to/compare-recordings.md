@@ -32,6 +32,8 @@ scripts/compare-host.sh RECORDING.jsonl
 
 It prints the lines that differ, or how many are the same. It runs no action.
 
+`list-actions-through-host`, the Swift tool behind it, also takes a copy of the settings of MacGesture, a property list, in place of the second file below. They go through the settings file of the app on their way to the core.
+
 ## Other settings
 The defaults are used unless you name a second file. What it leaves out keeps its default:
 

@@ -45,6 +45,16 @@ extension Action {
   public var name: String? {
     input_core_action_name(self).map { String(cString: $0) }
   }
+
+  /// Every action that the core knows, "none" too.
+  public static let all = Array(
+    (0...Int32.max).lazy.map { Action(rawValue: $0) }.prefix { $0.name != nil })
+
+  /// Nothing if no action has that name.
+  public init?(named name: String) {
+    guard let action = Self.all.first(where: { $0.name == name }) else { return nil }
+    self = action
+  }
 }
 
 extension Command {

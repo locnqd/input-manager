@@ -8,3 +8,8 @@
 | Understand why it is so | `explanation/`, such as `explanation/two-accounts.md` |
 
 One page does one of these jobs. Name it after what the reader looks for, in small letters with hyphens. If a folder is not there yet, create it with its first page.
+
+## Pages
+- [Set up your gestures](how-to/set-up-gestures.md): the first start, what each gesture and setting does, and what to do when nothing happens
+- [The settings file](reference/settings-file.md): where it is, and every name in it
+- [Settings from MacGesture](reference/settings-from-macgesture.md): what is taken over at the first start, and what is not

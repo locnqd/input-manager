@@ -5,7 +5,7 @@ struct Permit: Sendable {
   enum Refusal: String {
     case switchedOff = "switched off"
     case tooLate = "too late"
-    case otherAppInFront = "another app came to the front"
+    case otherAppInFront = "another app is in front"
   }
 
   /// How old a gesture may be when its action does something.
@@ -20,7 +20,9 @@ struct Permit: Sendable {
   /// Nothing was switched off since the gesture.
   let isCurrent: @Sendable () -> Bool
   let isInTime: @Sendable () -> Bool
-  /// No other app came to the front since the gesture.
+  /// The app that was in front at the gesture is there now. Another one may have
+  /// been there in between, such as a browser that opened a link in the
+  /// background. A gesture made in that moment belongs to the browser.
   let isInSameApp: @Sendable () -> Bool
 
   var refusal: Refusal? {

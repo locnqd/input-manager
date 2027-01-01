@@ -1,4 +1,5 @@
 import InputCore
+import SettingsStorage
 
 /// A part of the app that listens to one kind of device. The Host switches it
 /// on and off, and is the only one that knows it.
@@ -8,12 +9,21 @@ public protocol Module: AnyObject {
   /// The name in the menu.
   var title: String { get }
 
+  /// Takes over its own section of the settings file. That can happen at any
+  /// time, whether the module is on or off.
+  func take(_ settings: SettingsSection)
+
   /// Opens what the module needs. `send` may be called from any thread.
   func start(sending send: @escaping @Sendable (ModuleEvent) -> Void) throws(ModuleProblem)
 
   /// Closes everything again. A module that is off holds no device and no
   /// timer.
   func stop()
+}
+
+extension Module {
+  /// Many modules have nothing to choose but on and off.
+  public func take(_: SettingsSection) {}
 }
 
 /// What a module tells the Host.

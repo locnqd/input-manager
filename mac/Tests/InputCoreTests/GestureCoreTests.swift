@@ -86,3 +86,23 @@ struct HoldingBackScrollingTests {
     #expect(asks == settings.mayHoldBackScrolling)
   }
 }
+
+struct LimitTests {
+  @Test func theCoreSaysHowFarNumbersGo() {
+    #expect(Settings.range(of: \.tap_window_ms) == 150...1000)
+    #expect(Settings.range(of: \.tap_at_most_ms) == 50...1000)
+    #expect(Settings.range(of: \.tap_moves_less_than) == 0.005...0.5)
+  }
+
+  @Test func onlyWhatIsBeyondThemChanges() {
+    var settings = GestureCore.defaultSettings
+    settings.tap_window_ms = 5
+    settings.swipe_distance = .nan
+    settings.three_finger_taps.once = .undo
+    let limited = settings.limited
+    #expect(limited.tap_window_ms == 150)
+    #expect(limited.swipe_distance == GestureCore.defaultSettings.swipe_distance)
+    #expect(limited.tap_at_most_ms == settings.tap_at_most_ms)
+    #expect(limited.three_finger_taps.once == .undo)
+  }
+}

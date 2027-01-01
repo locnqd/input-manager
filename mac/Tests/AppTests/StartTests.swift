@@ -1,0 +1,105 @@
+import Foundation
+import OldApp
+import SettingsStorage
+import Testing
+
+@testable import InputManager
+
+/// What the app begins with, from made-up files and made-up old settings.
+@MainActor struct StartTests {
+  private let folder = FileManager.default.temporaryDirectory.appending(path: UUID().uuidString)
+  private var file: SettingsFile { SettingsFile(folder: folder) }
+  private var defaults: AppSettings { AppSettings(defaultsOf: allModules) }
+
+  private func put(_ text: String) throws {
+    try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
+    try Data(text.utf8).write(to: file.url)
+  }
+
+  @Test func withoutAnOldAppAllIsAsInVersion453() {
+    let start = Start(file: file, oldSettings: { nil })
+    let settings = AppSettings(file: start.keeper.settings)
+    #expect(settings == defaults)
+    #expect(settings.isEnabled && settings.opensAtLogin && !settings.opensLinksInBackground)
+    #expect(allModules.map(settings.isOn) == [true, false])
+    #expect(start.news == nil)
+    #expect(start.keeper.trouble == nil)
+  }
+
+  @Test func theOldSettingsAreTakenOverOnce() throws {
+    let values: [String: Any] = [
+      "isEnabled": false, "openLinksInBackground": true, "invertMouseScrolling": true,
+      "multiTapWindow": 0.4,
+    ]
+    let start = Start(file: file, oldSettings: { OldSettings(values) })
+    let settings = AppSettings(file: start.keeper.settings)
+    #expect(!settings.isEnabled && settings.opensAtLogin && settings.opensLinksInBackground)
+    #expect(allModules.map(settings.isOn) == [true, true])
+    #expect(settings.file[section: "trackpad"][section: "taps"].number("window_ms") == 400)
+    let found = try #require(OldSettings(values)).found
+    #expect(start.news == .tookOver(found: found, wasEnabled: false))
+
+    let second = Start(
+      file: file,
+      oldSettings: {
+        Issue.record("asked again")
+        return nil
+      })
+    #expect(second.keeper.settings == start.keeper.settings.saved)
+    #expect(second.news == nil)
+  }
+
+  @Test func aBrokenFileIsKeptAndNamed() throws {
+    try put(#"{"app": {"enab"#)
+    let start = Start(
+      file: file,
+      oldSettings: {
+        Issue.record("this is not the first start")
+        return nil
+      })
+    #expect(AppSettings(file: start.keeper.settings) == defaults)
+    guard case .keptBrokenFile(let name) = start.news else {
+      Issue.record("the user is not told")
+      return
+    }
+    let kept = try String(contentsOf: folder.appending(path: name), encoding: .utf8)
+    #expect(kept == #"{"app": {"enab"#)
+  }
+
+  @Test func aNewerFileIsLeftAlone() throws {
+    let newer = #"{"version": 2, "app": {"enabled": false}}"#
+    try put(newer)
+    let start = Start(file: file, oldSettings: { nil })
+    #expect(start.keeper.trouble == .newerFile)
+    #expect(try String(contentsOf: file.url, encoding: .utf8) == newer)
+  }
+
+  @Test func aTrialKeepsToItsFolder() {
+    let trial = LaunchOptions(["app", "--settings-folder", "/tmp/some where"])
+    #expect(trial.isTrial)
+    #expect(trial.settingsFolder.path == "/tmp/some where")
+    #expect(!LaunchOptions(["app"]).isTrial)
+    #expect(LaunchOptions(["app"]).settingsFolder.path.hasSuffix("/input-manager"))
+  }
+
+  /// Only asked, never changed.
+  @Test func onlyAnInstalledAppOpensAtLogin() throws {
+    let elsewhere = MacLoginItem(
+      isTrial: false, app: URL(filePath: "/Users/somebody/Applications/Input Manager.app"))
+    #expect(elsewhere.state == .notHere)
+    try elsewhere.turn(on: true)
+    let trial = MacLoginItem(isTrial: true, app: URL(filePath: "/Applications/Input Manager.app"))
+    #expect(trial.state == .notHere)
+    try trial.turn(on: true)
+    #expect(elsewhere.state == .notHere && trial.state == .notHere)
+  }
+}
+
+extension SettingsSection {
+  /// As it comes back from the file.
+  fileprivate var saved: Self {
+    var section = self
+    section.set("version", to: Double(SettingsFile.version))
+    return section
+  }
+}

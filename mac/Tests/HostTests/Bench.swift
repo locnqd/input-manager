@@ -50,6 +50,13 @@ final class Bench: Sendable {
     return bench
   }
 
+  /// As if the user had changed a setting.
+  func change(to settings: Settings = Bench.settings) {
+    host.change(
+      to: HostSettings(isEnabled: true, makeCore: { try GestureCore(settings: settings) }))
+    host.settle()
+  }
+
   var actions: [String] {
     get { seen.actions.withLock { $0 } }
     set { seen.actions.withLock { $0 = newValue } }

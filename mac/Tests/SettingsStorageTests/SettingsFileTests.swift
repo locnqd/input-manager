@@ -1,0 +1,231 @@
+import Foundation
+import Testing
+
+@testable import SettingsStorage
+
+/// Each test has a folder of its own, which goes away with it.
+final class SettingsFileTests {
+  private let folder = FileManager.default.temporaryDirectory
+    .appending(path: "input-manager-\(UUID().uuidString)")
+  private lazy var file = SettingsFile(folder: folder)
+
+  deinit {
+    chmod(folder.path, 0o700)
+    try? FileManager.default.removeItem(at: folder)
+  }
+
+  private func put(_ text: String) throws {
+    try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
+    try Data(text.utf8).write(to: file.url)
+  }
+  private var text: String? { try? String(contentsOf: file.url, encoding: .utf8) }
+  private var names: [String] {
+    (try? FileManager.default.contentsOfDirectory(atPath: folder.path))?.sorted() ?? []
+  }
+  private func mode(_ url: URL) throws -> Int {
+    try #require(
+      FileManager.default.attributesOfItem(atPath: url.path)[.posixPermissions] as? Int)
+  }
+  private func keeper(first: () -> SettingsSection = { SettingsSection() }) -> SettingsKeeper {
+    SettingsKeeper(file: file, defaults: section("default", 1), first: first)
+  }
+  private func section(_ name: String, _ value: Double) -> SettingsSection {
+    var section = SettingsSection()
+    section.set(name, to: value)
+    return section
+  }
+
+  // MARK: What can be read
+
+  @Test func theFirstStartMakesAFileThatOnlyTheUserCanRead() throws {
+    let keeper = keeper { section("a", 0.03) }
+    #expect(keeper.start == .first)
+    #expect(keeper.trouble == nil)
+    #expect(text == "{\n  \"a\" : 0.03,\n  \"version\" : 1\n}\n")
+    #expect(try mode(file.url) == 0o600)
+    #expect(try mode(folder) == 0o700)
+    #expect(names == ["settings.json"])
+    #expect(
+      self.keeper {
+        Issue.record("not the first start")
+        return .init()
+      }.start == .usual)
+  }
+
+  @Test(arguments: [
+    "", "{", #"{"version": 1, "app": {"enab"#, "[1]", "12", "nonsense",
+    #"{"version": "one"}"#, String(repeating: "[", count: 10_000),
+  ])
+  func aBrokenFileIsKeptAsideAndTheDefaultsCount(broken: String) throws {
+    try put(broken)
+    var keeper = keeper {
+      Issue.record("not the first start")
+      return .init()
+    }
+    guard case .afterBrokenFile(let name) = keeper.start else {
+      Issue.record("not seen as broken")
+      return
+    }
+    #expect(keeper.settings == section("default", 1))
+    #expect(keeper.trouble == nil)
+    #expect(names == [name, "settings.json"].sorted())
+    #expect(try String(contentsOf: folder.appending(path: name), encoding: .utf8) == broken)
+    keeper.change(to: section("a", 1))
+    #expect(file.read() != .broken)
+  }
+
+  @Test func aFileThatIsFarTooLargeIsBroken() throws {
+    try put("{\"a\": \"" + String(repeating: "x", count: SettingsFile.mostBytes) + "\"}")
+    #expect(file.read() == .broken)
+  }
+
+  @Test func filesKeptInTheSameSecondDoNotReplaceEachOther() throws {
+    let now = Date(timeIntervalSince1970: 0)
+    var kept: [String] = []
+    for text in ["one", "two", "three"] {
+      try put(text)
+      kept.append(try file.keepAside(now: now))
+    }
+    #expect(Set(kept).count == 3)
+    #expect(names == kept.sorted())
+    #expect(kept[0].wholeMatch(of: /settings 19\d\d-\d\d-\d\d \d\d\.\d\d\.\d\d\.json/) != nil)
+  }
+
+  @Test func aNewerFileStaysUntilTheUserSaysSo() throws {
+    let newer = #"{"version": 2, "a": 5}"#
+    try put(newer)
+    var keeper = keeper()
+    #expect(keeper.trouble == .newerFile)
+    #expect(keeper.settings == section("default", 1))
+    keeper.change(to: section("a", 1))
+    #expect(keeper.settings == section("a", 1), "the change counts")
+    #expect(text == newer)
+
+    keeper.saveAnyway()
+    #expect(keeper.trouble == nil)
+    #expect(self.keeper().settings.number("a") == 1)
+    let kept = try #require(names.first { $0 != "settings.json" })
+    #expect(try String(contentsOf: folder.appending(path: kept), encoding: .utf8) == newer)
+  }
+
+  @Test func aFileWithoutAVersionCounts() throws {
+    try put(#"{"a": 5}"#)
+    #expect(keeper().settings.number("a") == 5)
+  }
+
+  @Test func aFileThatCannotBeReadIsLeftAlone() throws {
+    try put(#"{"a": 5}"#)
+    chmod(file.url.path, 0)
+    var keeper = keeper()
+    #expect(keeper.trouble == .cannotRead("Permission denied"))
+    keeper.change(to: section("a", 1))
+    chmod(file.url.path, 0o600)
+    #expect(text == #"{"a": 5}"#)
+  }
+
+  // MARK: Saving
+
+  @Test func aFolderThatCannotBeWrittenIsNamedAndChangesCountAnyway() throws {
+    try put(#"{"a": 5}"#)
+    chmod(folder.path, 0o500)
+    var keeper = keeper()
+    keeper.change(to: section("a", 1))
+    #expect(keeper.trouble == .cannotSave("Permission denied"))
+    #expect(keeper.settings.number("a") == 1)
+    #expect(text == #"{"a": 5}"#)
+
+    chmod(folder.path, 0o700)
+    keeper.saveAnyway()
+    #expect(keeper.trouble == nil)
+    #expect(self.keeper().settings.number("a") == 1)
+  }
+
+  /// The new contents fit only in part.
+  @Test func aFullDiskLeavesTheOldFileWhole() throws {
+    try put(#"{"a": 5}"#)
+    file.write = { file, bytes in
+      guard lseek(file, 0, SEEK_CUR) == 0 else {
+        errno = ENOSPC
+        return -1
+      }
+      return Darwin.write(file, bytes.baseAddress, 10)
+    }
+    var keeper = keeper()
+    keeper.change(to: section("a", 1))
+    #expect(keeper.trouble == .cannotSave("No space left on device"))
+    #expect(text == #"{"a": 5}"#)
+    #expect(names == ["settings.json"], "nothing half is left")
+  }
+
+  @Test func aDiskThatTakesABiteAtATimeGetsAll() throws {
+    file.write = { Darwin.write($0, $1.baseAddress, min($1.count, 3)) }
+    #expect(keeper { section("a", 5) }.trouble == nil)
+    #expect(self.keeper().settings.number("a") == 5)
+  }
+
+  @Test func whatACrashLeftBehindIsNoHindrance() throws {
+    try put(#"{"a": 5}"#)
+    try Data("half".utf8).write(to: folder.appending(path: ".settings.json.unfinished"))
+    var keeper = keeper()
+    keeper.change(to: section("a", 1))
+    #expect(names == ["settings.json"])
+    #expect(self.keeper().settings.number("a") == 1)
+  }
+
+  @Test func twoQuickChangesAreBothSaved() throws {
+    var keeper = keeper()
+    var settings = keeper.settings
+    settings.set("a", to: 1)
+    keeper.change(to: settings)
+    settings.set("b", to: true)
+    keeper.change(to: settings)
+    let saved = self.keeper().settings
+    #expect(saved.number("a") == 1)
+    #expect(saved.flag("b") == true)
+  }
+
+  @Test func aLinkToTheFileStaysALink() throws {
+    try put("{}")
+    let elsewhere = folder.appending(path: "elsewhere.json")
+    try FileManager.default.moveItem(at: file.url, to: elsewhere)
+    try FileManager.default.createSymbolicLink(at: file.url, withDestinationURL: elsewhere)
+    try file.replace(with: section("a", 1))
+    #expect(try FileManager.default.destinationOfSymbolicLink(atPath: file.url.path) != "")
+    #expect(try String(contentsOf: elsewhere, encoding: .utf8).contains("\"a\" : 1"))
+  }
+
+  // MARK: What the app does not know
+
+  @Test func unknownKeysSurviveASave() throws {
+    try put(
+      """
+      {"version": 1, "new": [1, 2.5, null, "x", {"y": false}], "big": 9007199254740993,
+       "mouse": {"on": true, "speed": {"fast": 3}}}
+      """)
+    var keeper = keeper()
+    var settings = keeper.settings
+    settings[section: "mouse"].set("on", to: false)
+    settings[section: "trackpad"][section: "tap"].set("window_ms", to: 400)
+    keeper.change(to: settings)
+
+    let saved = try #require(
+      try JSONSerialization.jsonObject(with: Data(contentsOf: file.url)) as? NSDictionary)
+    let expected = try JSONSerialization.jsonObject(
+      with: Data(
+        """
+        {"version": 1, "new": [1, 2.5, null, "x", {"y": false}], "big": 9007199254740993,
+         "mouse": {"on": false, "speed": {"fast": 3}}, "trackpad": {"tap": {"window_ms": 400}}}
+        """.utf8))
+    #expect(saved.isEqual(expected))
+  }
+
+  @Test func aValueOfTheWrongKindIsNone() throws {
+    try put(#"{"flag": 1, "number": "1", "text": 1, "texts": "x", "section": 5}"#)
+    let settings = keeper().settings
+    #expect(settings.flag("flag") == nil)
+    #expect(settings.number("number") == nil)
+    #expect(settings.text("text") == nil)
+    #expect(settings.texts("texts") == nil)
+    #expect(settings[section: "section"] == SettingsSection())
+  }
+}

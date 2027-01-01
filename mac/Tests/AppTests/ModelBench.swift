@@ -1,0 +1,190 @@
+import DeveloperKit
+import Foundation
+import Host
+import InputCore
+import ModuleKit
+import MouseModule
+import ScrollGate
+import SettingsStorage
+import SwiftUI
+import Synchronization
+import TrackpadModule
+
+@testable import Actions
+@testable import InputManager
+
+/// The whole app without its windows. Only the ends are made up: the trackpad,
+/// the event tap, the desktop, the permission, the login item and the folder.
+@MainActor
+final class ModelBench {
+  let clock = ManualClock(startingAtMs: 10_000)
+  let touches = PlayedTouches.Player()
+  let scrolling = MadeUpTap.Player()
+  let desktop: WrittenDesktop
+  let login: MadeUpLogin
+  let folder: URL
+  let model: AppModel
+  private let user: User
+
+  @MainActor private final class User { var allows = true }
+
+  /// The settings have a gesture for every test: two fingers more than usual go
+  /// up for a new tab.
+  init(
+    login: LoginState = .notHere, wantsLogin: Bool = true, allows: Bool = true,
+    folder: URL = FileManager.default.temporaryDirectory.appending(path: UUID().uuidString)
+  ) {
+    self.folder = folder
+    desktop = WrittenDesktop(clock: clock)
+    let user = User()
+    user.allows = allows
+    self.user = user
+    self.login = MadeUpLogin(login)
+    let entries: [any ModuleEntry] = [TouchEntry(player: touches), WheelEntry()]
+    var first = AppSettings(defaultsOf: entries)
+    first.opensAtLogin = wantsLogin
+    first.file[section: "trackpad"][section: "four_finger_swipes"][section: "up"].set(
+      "action", to: "new_tab")
+    let keeper = SettingsKeeper(
+      file: SettingsFile(folder: folder), defaults: first.file, first: { first.file })
+    let (clock, scrolling) = (clock, scrolling)
+    model = AppModel(
+      entries: entries, keeper: keeper, startNews: nil,
+      permission: Permission(everyS: 0.02, isTrusted: { user.allows }), loginItem: self.login,
+      desktop: desktop,
+      scrollGate: ScrollGate(clock: clock, makeTap: { MadeUpTap(player: scrolling) }),
+      clock: clock)
+  }
+
+  static func running() async -> ModelBench {
+    let bench = ModelBench()
+    await bench.model.start()
+    bench.settle()
+    bench.clock.advance(toMs: 20_000)
+    return bench
+  }
+
+  func allow(_ allows: Bool) {
+    user.allows = allows
+    scrolling.allow(allows)
+  }
+
+  /// In another way than the app: from what it has saved.
+  var saved: AppSettings? {
+    guard case .settings(let settings) = SettingsFile(folder: folder).read() else { return nil }
+    return AppSettings(file: settings)
+  }
+
+  func touch(_ fingers: Int, atMs: Double, up: Float = 0) {
+    clock.advance(toMs: atMs)
+    let points = (0..<fingers).map { Point(x: 0.3 + Float($0) * 0.1, y: 0.4 + up) }
+    touches.touch(TouchReport(atMs: atMs, device: 1, fingers: Int32(fingers), points: points))
+    model.host.settle()
+  }
+
+  func swipeUp(atMs: Double) {
+    for step in 0...10 { touch(4, atMs: atMs + Double(step) * 8, up: Float(step) * 0.02) }
+    lift(atMs: atMs + 88)
+  }
+
+  /// A gesture is judged when the first finger is gone while others are left.
+  func lift(atMs: Double) {
+    touch(3, atMs: atMs, up: 0.2)
+    touch(0, atMs: atMs + 8)
+  }
+
+  /// Twice, as a module that starts tells the Host what it needs.
+  func settle() {
+    model.host.settle()
+    model.host.settle()
+  }
+
+  /// What the actions have done, once all are over.
+  func finish() -> [Input] {
+    model.host.settle()
+    model.actions.settle()
+    model.shutDown()
+    return desktop.inputs
+  }
+
+  var fingersScroll: Bool { scrolling.send(.trackpadScroll(up: 5)) }
+}
+
+/// The trackpad with its real settings, but played touches.
+private struct TouchEntry: ModuleEntry {
+  let player: PlayedTouches.Player
+  private let real = TrackpadEntry()
+
+  init(player: PlayedTouches.Player) { self.player = player }
+
+  var id: String { real.id }
+  var pageTitle: String { real.pageTitle }
+  var title: String { real.title }
+  var symbol: String { real.symbol }
+  var isOnAtFirst: Bool { real.isOnAtFirst }
+  var defaults: SettingsSection { real.defaults }
+  func makeModule() -> sending any Module {
+    PlayedTouches(id: real.id, player: player, needs: .heldBack)
+  }
+  func add(_ section: SettingsSection, to choices: inout GestureChoices) {
+    real.add(section, to: &choices)
+  }
+  func page(_ section: Binding<SettingsSection>) -> AnyView { real.page(section) }
+}
+
+private struct WheelEntry: ModuleEntry {
+  private let real = MouseEntry()
+  var id: String { real.id }
+  var pageTitle: String { real.pageTitle }
+  var title: String { real.title }
+  var symbol: String { real.symbol }
+  var isOnAtFirst: Bool { real.isOnAtFirst }
+  func makeModule() -> sending any Module { MouseModule(direction: AlwaysNatural()) }
+  func page(_ section: Binding<SettingsSection>) -> AnyView { real.page(section) }
+}
+
+/// Writes down what is pressed. Nothing reaches the Mac.
+final class WrittenDesktop: Desktop {
+  private let clock: ManualClock
+  private let written = Mutex<[Input]>([])
+  init(clock: ManualClock) { self.clock = clock }
+  var inputs: [Input] { written.withLock { $0 } }
+
+  let clipboard: any Clipboard = NoClipboard()
+  var pointer: CGPoint { .zero }
+  var nowMs: Double { clock.nowMs }
+  func sleep(ms: Double) {}
+  func isSameAppInFront(asAtMs ms: Double) -> Bool { true }
+  func post(_ input: Input) { written.withLock { $0.append(input) } }
+  func notifyDock(_ message: DockMessage) {}
+  func openInDefaultBrowser(_ url: URL, inBackground: Bool) {}
+  func open(_ url: URL, in app: FrontApp, failed: @escaping @Sendable () -> Void) {}
+  func frontApp(at point: CGPoint) -> FrontApp? { nil }
+  func link(at point: CGPoint, in app: FrontApp, while isWanted: () -> Bool) -> Actions.Link? {
+    nil
+  }
+
+  private struct NoClipboard: Clipboard {
+    let isReadable = true
+    let changeCount = 0
+    let text: String? = nil
+    let isEmpty = true
+    func contents() -> ClipboardContents? { ClipboardContents() }
+    func replace(with _: ClipboardContents) {}
+  }
+}
+
+@MainActor
+final class MadeUpLogin: LoginItem {
+  struct Refusal: Error {}
+  private(set) var state: LoginState
+  private(set) var timesTurned = 0
+  var refuses = false
+  init(_ state: LoginState) { self.state = state }
+  func turn(on: Bool) throws {
+    guard state != .notHere else { return }
+    timesTurned += 1
+    if refuses { throw Refusal() }
+    state = on ? .on : .off
+  }
+}

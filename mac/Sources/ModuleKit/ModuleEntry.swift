@@ -1,0 +1,35 @@
+import Host
+import SettingsStorage
+import SwiftUI
+
+/// Everything that the app has to know about a module: how to make it, and
+/// what to show for it. The app has one list of these.
+@MainActor
+public protocol ModuleEntry {
+  /// The name used in settings and logs, such as "trackpad". It is also that of
+  /// the section in the settings file.
+  var id: String { get }
+  /// The name of its page, such as "Trackpad".
+  var pageTitle: String { get }
+  /// What its switch turns on, such as "Trackpad gestures".
+  var title: String { get }
+  /// The name of an SF Symbol.
+  var symbol: String { get }
+  /// Whether it is on until the user decides.
+  var isOnAtFirst: Bool { get }
+  /// What stands in its section until the user changes it.
+  var defaults: SettingsSection { get }
+
+  func makeModule() -> sending any Module
+
+  /// Puts in what the module's section says about gestures, if anything.
+  func add(_ section: SettingsSection, to choices: inout GestureChoices)
+
+  /// What is on its page, below the switch.
+  func page(_ section: Binding<SettingsSection>) -> AnyView
+}
+
+extension ModuleEntry {
+  public var defaults: SettingsSection { SettingsSection() }
+  public func add(_: SettingsSection, to _: inout GestureChoices) {}
+}

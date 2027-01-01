@@ -172,6 +172,10 @@ INPUT_CORE_PLACE(InputCoreCommand, swipe_is_up, 30);
 
 InputCoreSettings input_core_default_settings(void);
 
+// Brings each number to the nearest one that makes sense, as a core does with
+// its settings anyway. Changes nothing if there is an unknown action.
+InputCoreStatus input_core_limit_settings(InputCoreSettings *_Nonnull settings);
+
 // NULL if the settings hold an unknown action.
 InputCore *_Nullable input_core_create(const InputCoreSettings *_Nonnull settings);
 

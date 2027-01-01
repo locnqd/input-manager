@@ -1,5 +1,6 @@
 import Host
 import InputCore
+import SettingsStorage
 import Synchronization
 
 /// Listens to all trackpads and passes on where the fingers are.
@@ -16,17 +17,22 @@ public final class TrackpadModule: Module {
 
   private let source: any TouchSource
   private let clock: any HostClock
-  private let holdsBackScrolling: Bool
+  /// A swipe may keep the page from scrolling.
+  private var scrolling = ScrollNeeds.heldBack
+  /// Only there while the module is on.
+  private var send: (@Sendable (ModuleEvent) -> Void)?
 
-  /// `holdsBackScrolling` says whether a swipe may keep the page from
-  /// scrolling, which is a setting.
   public init(
-    source: any TouchSource = MultitouchSource(), clock: any HostClock = SystemClock(),
-    holdsBackScrolling: Bool = true
+    source: any TouchSource = MultitouchSource(), clock: any HostClock = SystemClock()
   ) {
-    self.holdsBackScrolling = holdsBackScrolling
     self.source = source
     self.clock = clock
+  }
+
+  public func take(_ settings: SettingsSection) {
+    let holdsBack = TrackpadSettings(settings).forCore.mayHoldBackScrolling
+    scrolling = holdsBack ? .heldBack : []
+    send?(.scrolling(scrolling))
   }
 
   public func start(
@@ -40,10 +46,12 @@ public final class TrackpadModule: Module {
       }
       send(.touch(touch))
     }
-    if holdsBackScrolling { send(.scrolling(.heldBack)) }
+    self.send = send
+    send(.scrolling(scrolling))
   }
 
   public func stop() {
+    send = nil
     source.stop()
   }
 

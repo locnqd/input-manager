@@ -103,6 +103,21 @@ pub extern "C" fn input_core_default_settings() -> CSettings {
 }
 
 /// # Safety
+/// `settings` points to valid settings that nobody else uses during the call.
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn input_core_limit_settings(settings: *mut CSettings) -> CStatus {
+    // SAFETY: the caller keeps the promise above.
+    let Some(settings) = (unsafe { settings.as_mut() }) else {
+        return CStatus::InvalidArgument;
+    };
+    let Some(known) = settings.to_settings() else {
+        return CStatus::InvalidArgument;
+    };
+    *settings = CSettings::from(&known.within_limits());
+    CStatus::Ok
+}
+
+/// # Safety
 /// `settings` points to valid settings.
 #[unsafe(no_mangle)]
 pub unsafe extern "C" fn input_core_create(settings: *const CSettings) -> *mut CCore {
@@ -446,6 +461,18 @@ mod tests {
     }
 
     #[test]
+    fn numbers_are_limited_and_choices_kept() {
+        let mut settings = input_core_default_settings();
+        settings.tap_window_ms = 1e9;
+        settings.four_finger_swipes.down = Action::Undo as i32;
+        // SAFETY: the settings are valid.
+        let status = unsafe { input_core_limit_settings(&mut settings) };
+        assert_eq!(status, CStatus::Ok);
+        assert_eq!(settings.tap_window_ms, 1000.0);
+        assert_eq!(settings.four_finger_swipes.down, Action::Undo as i32);
+    }
+
+    #[test]
     fn wrong_arguments_are_refused() {
         let mut settings = input_core_default_settings();
         settings.four_finger_taps.actions[0] = 999;
@@ -456,6 +483,12 @@ mod tests {
             input_core_free(ptr::null_mut());
         }
         assert_eq!(wake(ptr::null_mut(), 1.0).0, CStatus::InvalidArgument);
+        // SAFETY: both arguments are allowed.
+        unsafe {
+            let refused = CStatus::InvalidArgument;
+            assert_eq!(input_core_limit_settings(&mut settings), refused);
+            assert_eq!(input_core_limit_settings(ptr::null_mut()), refused);
+        }
         assert!(input_core_action_name(999).is_null());
 
         let core = new_core();

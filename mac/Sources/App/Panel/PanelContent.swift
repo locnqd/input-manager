@@ -1,0 +1,185 @@
+import Actions
+import Foundation
+import SettingsStorage
+
+import struct Host.HostStatus
+import struct Host.ModuleProblem
+
+/// What the user can do in the panel.
+enum PanelCommand: Equatable {
+  case setEnabled(Bool)
+  case setModule(String, isOn: Bool)
+  case tryModuleAgain(String)
+  case tryScrollingAgain
+  case openPrivacySettings
+  case allowClipboard
+  case saveAnyway
+  case showSettingsFile
+  case hideStartNews
+  case openSettings
+  case quit
+}
+
+/// What the user should know about this start, once.
+enum StartNews: Equatable {
+  /// `found` says what was taken over from MacGesture.
+  case tookOver(found: [String], wasEnabled: Bool)
+  case keptBrokenFile(name: String)
+}
+
+/// Everything that the panel says, without its looks.
+struct PanelContent: Equatable {
+  struct Module: Equatable, Identifiable {
+    var id: String
+    var title: String
+    var isOn: Bool
+    /// In plain words, such as "Running".
+    var state: String
+    var hasProblem = false
+  }
+
+  struct Notice: Equatable, Identifiable {
+    struct Button: Equatable {
+      var title: String
+      var command: PanelCommand
+      init(_ title: String, _ command: PanelCommand) {
+        self.title = title
+        self.command = command
+      }
+    }
+
+    var text: String
+    var buttons: [Button] = []
+    var isWarning = true
+    var id: String { text }
+  }
+
+  var isEnabled: Bool
+  var notices: [Notice]
+  var modules: [Module]
+  /// The icon is pale while no gesture can work.
+  var isActive: Bool
+
+  init(
+    isEnabled: Bool, hasPermission: Bool, searchProblem: SearchProblem? = nil,
+    modules: [HostStatus.Module], scrollProblem: ModuleProblem? = nil,
+    startNews: StartNews? = nil, trouble: SettingsKeeper.Trouble? = nil
+  ) {
+    self.isEnabled = isEnabled
+    self.modules = modules.map {
+      Module(
+        $0, isEnabled: isEnabled, hasPermission: hasPermission,
+        isScrollingLeft: scrollProblem != nil)
+    }
+    notices = []
+    if !hasPermission { notices.append(.permission) }
+    if let startNews { notices.append(Notice(startNews)) }
+    if let trouble { notices.append(Notice(trouble)) }
+    if let searchProblem { notices.append(Notice(searchProblem)) }
+    // Without the permission all is off, and its notice says what to do.
+    if let scrollProblem, isEnabled, hasPermission {
+      notices.append(Notice(scrolling: scrollProblem))
+    }
+    isActive =
+      isEnabled && hasPermission && modules.contains { $0.isOn && $0.problem == nil }
+  }
+}
+
+extension PanelContent.Module {
+  fileprivate init(
+    _ module: HostStatus.Module, isEnabled: Bool, hasPermission: Bool, isScrollingLeft: Bool
+  ) {
+    self.init(id: module.id, title: module.title, isOn: module.isOn, state: "Running")
+    if !module.isOn {
+      state = "Off"
+    } else if !isEnabled {
+      state = "Off, because Input Manager is off"
+    } else if !hasPermission {
+      state = "Needs permission"
+    } else if let problem = module.problem {
+      state = problem.message
+      hasProblem = true
+    } else if isScrollingLeft, module.changesScrolling {
+      state = "Running, but cannot change scrolling"
+    }
+  }
+}
+
+extension PanelContent.Notice {
+  fileprivate static let permission = Self(
+    text: """
+      Input Manager may not press keys yet. Turn it on in Privacy & Security, under \
+      “System & App Protection Override”.
+      """,
+    buttons: [Button("Open Privacy & Security…", .openPrivacySettings)])
+
+  fileprivate init(_ news: StartNews) {
+    let ok = Button("OK", .hideStartNews)
+    switch news {
+    case .tookOver(let found, let wasEnabled):
+      let list = found.formatted(.list(type: .and).locale(Locale(identifier: "en")))
+      var text = """
+        Your settings from MacGesture are taken over: \(list). \
+        Quit MacGesture, or each gesture acts twice.
+        """
+      if !wasEnabled {
+        text += " It was switched off, so Input Manager is off too. Turn it on above."
+      }
+      self.init(text: text, buttons: [ok], isWarning: false)
+    case .keptBrokenFile(let name):
+      self.init(
+        text: """
+          The settings file was damaged, so all settings are back to their defaults. The damaged \
+          file is kept as “\(name)”.
+          """,
+        buttons: [Button("Show in Finder", .showSettingsFile), ok])
+    }
+  }
+
+  init(_ trouble: SettingsKeeper.Trouble) {
+    let show = Button("Show in Finder", .showSettingsFile)
+    switch trouble {
+    case .newerFile:
+      self.init(
+        text: """
+          A newer version of Input Manager wrote the settings file, so it is left alone. This \
+          version began with the defaults, and what you change lasts until you quit.
+          """,
+        buttons: [Button("Start a New File", .saveAnyway), show])
+    case .cannotRead(let reason):
+      self.init(
+        text: """
+          The settings file cannot be used, so it is left alone: \(reason). The app began with \
+          the defaults, and what you change lasts until you quit.
+          """,
+        buttons: [Button("Start a New File", .saveAnyway), show])
+    case .cannotSave(let reason):
+      self.init(
+        text: "Your settings are not saved: \(reason). They last until you quit.",
+        buttons: [Button("Save Again", .saveAnyway), show])
+    }
+  }
+
+  fileprivate init(_ problem: SearchProblem) {
+    switch problem {
+    case .clipboardNotAllowed:
+      self.init(
+        text: "Search needs to read the clipboard, and macOS does not allow it.",
+        buttons: [Button("Allow Reading the Clipboard…", .allowClipboard)])
+    case .clipboardNotComplete:
+      self.init(
+        text: """
+          The last search did nothing, to protect the clipboard. Copy something else, then \
+          search again.
+          """)
+    case .tookTooLong:
+      self.init(text: "Something held up the last search, so it did nothing. Search again.")
+    }
+  }
+
+  fileprivate init(scrolling problem: ModuleProblem) {
+    self.init(
+      text: "Scrolling is left as it is: \(problem.message).",
+      buttons: [Button("Try Again", .tryScrollingAgain)])
+  }
+}
