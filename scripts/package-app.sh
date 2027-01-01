@@ -40,14 +40,15 @@ draw_icon() {
     --out "$sizes/AppIcon.iconset/icon_$3.png" > /dev/null
 }
 
+# After a failed build, an older app would look like the new one.
+rm -rf "$app"
+
 if ! command -v cargo > /dev/null; then
   echo "cargo is missing. Install Rust from https://rustup.rs, then open a new terminal." >&2
   echo "Is it installed already? Then run: . \"\$HOME/.cargo/env\"" >&2
   exit 1
 fi
 
-# After a failed build, an older app would look like the new one.
-rm -rf "$app"
 cargo build --release --manifest-path core/Cargo.toml
 swift build --package-path mac --configuration release --product "$product"
 binary="$(swift build --package-path mac --configuration release --show-bin-path)/$product"
