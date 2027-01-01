@@ -7,63 +7,132 @@ struct PanelView: View {
   var body: some View { PanelSheet(content: model.panel, obey: model.obey) }
 }
 
-/// The looks of a `PanelContent`.
+/// The looks of a `PanelContent`: like the Wi-Fi menu of macOS.
 struct PanelSheet: View {
   let content: PanelContent
   let obey: (PanelCommand) -> Void
 
   var body: some View {
-    VStack(alignment: .leading, spacing: 12) {
-      Toggle(isOn: isOn(content.isEnabled) { .setEnabled($0) }) {
+    VStack(alignment: .leading, spacing: 0) {
+      Toggle(isOn: Binding(get: { content.isEnabled }, set: { obey(.setEnabled($0)) })) {
         Text("Input Manager").font(.headline).frame(maxWidth: .infinity, alignment: .leading)
       }
+      .toggleStyle(.switch)
+      .controlSize(.small)
       .accessibilityLabel("Input Manager enabled")
-      ForEach(content.notices) { NoticeView(notice: $0, obey: obey) }
-      Divider()
+      .padding(.horizontal, PanelRow.inset)
+      .padding(.vertical, 4)
+      ForEach(content.notices) { notice in
+        NoticeView(notice: notice, obey: obey).padding(.horizontal, 4).padding(.top, 6)
+      }
+      line
+      Text("Devices")
+        .font(.subheadline.weight(.semibold))
+        .foregroundStyle(.secondary)
+        .accessibilityAddTraits(.isHeader)
+        .padding(.horizontal, PanelRow.inset)
+        .padding(.bottom, 2)
       ForEach(content.modules) { module in ModuleRow(module: module, obey: obey) }
-      Divider()
-      HStack {
-        Button("Settings…") { obey(.openSettings) }
-        Spacer()
-        Button("Quit") { obey(.quit) }.accessibilityLabel("Quit Input Manager")
-      }
+      line
+      MenuRow(title: "Settings…", key: ",") { obey(.openSettings) }
+      MenuRow(title: "Quit Input Manager", key: "q") { obey(.quit) }
     }
-    .toggleStyle(.switch)
-    .padding(16)
-    .frame(width: 320)
+    .padding(6)
+    .frame(width: 300)
   }
 
-  private func isOn(
-    _ isOn: Bool, _ command: @escaping (Bool) -> PanelCommand
-  ) -> Binding<Bool> {
+  private var line: some View {
+    Divider().padding(.horizontal, PanelRow.inset).padding(.vertical, 6)
+  }
+}
+
+/// A click anywhere on it switches the module on or off.
+private struct ModuleRow: View {
+  let module: PanelContent.Module
+  let obey: (PanelCommand) -> Void
+
+  private var isOn: Binding<Bool> {
     Binding {
-      isOn
+      module.isOn
     } set: {
-      obey(command($0))
+      obey(.setModule(module.id, isOn: $0))
     }
   }
 
-  private struct ModuleRow: View {
-    let module: PanelContent.Module
-    let obey: (PanelCommand) -> Void
-
-    var body: some View {
-      VStack(alignment: .leading, spacing: 4) {
-        Toggle(isOn: Binding(get: { module.isOn }, set: { obey(.setModule(module.id, isOn: $0)) }))
-        {
-          VStack(alignment: .leading, spacing: 2) {
-            Text(module.title)
-            StateLabel(module: module)
-          }
-          .frame(maxWidth: .infinity, alignment: .leading)
-        }
-        if module.hasProblem {
-          Button("Try Again") { obey(.tryModuleAgain(module.id)) }
-            .controlSize(.small)
-            .accessibilityLabel("Try \(module.title) again")
+  var body: some View {
+    Button {
+      isOn.wrappedValue.toggle()
+    } label: {
+      HStack(spacing: 10) {
+        Image(systemName: module.symbol)
+          .font(.system(size: 14, weight: .medium))
+          .foregroundStyle(module.isOn ? AnyShapeStyle(.white) : AnyShapeStyle(.primary))
+          .frame(width: 28, height: 28)
+          .background(module.isOn ? AnyShapeStyle(.tint) : AnyShapeStyle(.quaternary), in: .circle)
+        VStack(alignment: .leading, spacing: 1) {
+          Text(module.title)
+          StateLabel(module: module)
         }
       }
     }
+    .buttonStyle(PanelRow())
+    // To VoiceOver it is what it does: a switch.
+    .accessibilityRepresentation {
+      Toggle(isOn: isOn) {
+        Text(module.title)
+        Text(module.state)
+      }
+      .toggleStyle(.switch)
+      .accessibilityLabel(module.title)
+    }
+    if module.hasProblem {
+      Button("Try Again") { obey(.tryModuleAgain(module.id)) }
+        .controlSize(.small)
+        .accessibilityLabel("Try \(module.title) again")
+        // Below the name.
+        .padding(.leading, PanelRow.inset + 38)
+        .padding(.vertical, 4)
+    }
+  }
+}
+
+/// Looks and works like a line of a menu, with its key.
+private struct MenuRow: View {
+  let title: String
+  let key: KeyEquivalent
+  let action: () -> Void
+
+  var body: some View {
+    Button(action: action) {
+      HStack {
+        Text(title)
+        Spacer()
+        Text("⌘\(String(key.character).uppercased())")
+          .foregroundStyle(.secondary)
+          .accessibilityHidden(true)
+      }
+    }
+    .buttonStyle(PanelRow())
+    .keyboardShortcut(key, modifiers: .command)
+  }
+}
+
+/// The whole width takes the click, and it lights up under the pointer.
+private struct PanelRow: ButtonStyle {
+  static let inset = 8.0
+  @State private var isUnderPointer = false
+
+  func makeBody(configuration: Configuration) -> some View {
+    configuration.label
+      .frame(maxWidth: .infinity, alignment: .leading)
+      .padding(.horizontal, Self.inset)
+      .padding(.vertical, 5)
+      .background(
+        .quaternary.opacity(configuration.isPressed ? 1 : isUnderPointer ? 0.6 : 0),
+        in: .rect(cornerRadius: 6)
+      )
+      .contentShape(.rect(cornerRadius: 6))
+      .onHover { isUnderPointer = $0 }
   }
 }
 

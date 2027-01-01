@@ -9,8 +9,8 @@ import struct Host.ModuleProblem
 
 @testable import InputManager
 
-/// Draws every page and every state of the panel, without a screen. To look at
-/// them: PICTURES_FOLDER=FOLDER swift test --filter PictureTests
+/// Draws every page and every state of the panel, in windows beside the screen.
+/// To look at them: PICTURES_FOLDER=FOLDER scripts/test-mac.sh --filter PictureTests
 @MainActor @Suite(.serialized) struct PictureTests {
   private static let folder = ProcessInfo.processInfo.environment["PICTURES_FOLDER"]
 
@@ -18,6 +18,8 @@ import struct Host.ModuleProblem
     id: "trackpad", title: "Trackpad gestures", isOn: true, changesScrolling: true)
   nonisolated private static let mouse = HostStatus.Module(
     id: "mouse", title: "Reverse the mouse wheel", isOn: false)
+  private static let symbols = Dictionary(
+    uniqueKeysWithValues: allModules.map { ($0.id, $0.symbol) })
   private static func trackpad(problem: String) -> HostStatus.Module {
     var module = trackpad
     module.problem = ModuleProblem(problem)
@@ -25,18 +27,22 @@ import struct Host.ModuleProblem
   }
 
   private static let panels: [(String, PanelContent)] = {
+    let symbols = Self.symbols
     func panel(
       _ module: HostStatus.Module = trackpad, isEnabled: Bool = true, hasPermission: Bool = true,
-      search: SearchProblem? = nil, scrolling: String? = nil, news: StartNews? = nil,
+      isAsleep: Bool = false, search: SearchProblem? = nil, scrolling: String? = nil,
+      news: StartNews? = nil,
       trouble: SettingsKeeper.Trouble? = nil
     ) -> PanelContent {
       PanelContent(
-        isEnabled: isEnabled, hasPermission: hasPermission, searchProblem: search,
+        isEnabled: isEnabled, hasPermission: hasPermission, isAsleep: isAsleep,
+        searchProblem: search,
         modules: [module, mouse], scrollProblem: scrolling.map { ModuleProblem($0) },
-        startNews: news, trouble: trouble)
+        startNews: news, trouble: trouble, symbols: symbols)
     }
     return [
       ("running", panel()), ("off", panel(isEnabled: false)),
+      ("asleep", panel(isAsleep: true)),
       ("no-permission", panel(hasPermission: false)),
       ("no-trackpad", panel(trackpad(problem: "No trackpad found"))),
       ("after-faults", panel(trackpad(problem: "Stopped after repeated faults"))),
@@ -68,12 +74,13 @@ import struct Host.ModuleProblem
   }()
 
   @Test(arguments: [ColorScheme.light, .dark])
-  func thePanelInEveryState(look: ColorScheme) throws {
-    try draw(
+  func thePanelInEveryState(look: ColorScheme) async throws {
+    try await draw(
       Image(nsImage: MenuIcon.image).resizable(), as: "menu-icon", look,
-      size: NSSize(width: 144, height: 144))
+      size: NSSize(width: 152, height: 144))
     for (name, content) in Self.panels {
-      try draw(PanelSheet(content: content, obey: { _ in }), as: "panel-\(name)", look)
+      try await draw(
+        PanelSheet(content: content, obey: { _ in }), as: "panel-\(name)", look, in: .panel)
     }
   }
 
@@ -81,10 +88,6 @@ import struct Host.ModuleProblem
   func everyPageOfTheWindow(look: ColorScheme) async throws {
     let bench = ModelBench(login: .on)
     await bench.model.start()
-    bench.settle()
-    bench.model.change {
-      $0.file[section: "trackpad"] = Self.someTaps(in: $0.file[section: "trackpad"])
-    }
     bench.settle()
     // The state of the modules comes from the Host a moment later.
     var states: [String] { bench.model.panel.modules.map(\.state) }
@@ -94,13 +97,21 @@ import struct Host.ModuleProblem
     #expect(states == ["Running", "Off"])
     let file = URL(
       filePath: "/Users/somebody/Library/Application Support/input-manager/settings.json")
+    func window(_ page: String) -> SettingsView {
+      SettingsView(model: bench.model, file: file, page: page, showFile: {})
+    }
+    for page in ["trackpad", "mouse", "app"] {
+      try await draw(
+        window(page), as: "window-\(page)", look, size: SettingsWindow.size, in: .window)
+    }
+    bench.model.change {
+      $0.file[section: "trackpad"] = Self.someTaps(in: $0.file[section: "trackpad"])
+    }
+    bench.settle()
     for (page, height) in [("trackpad", 1340.0), ("mouse", 230), ("app", 440)] {
-      try draw(
+      try await draw(
         SettingsPage(model: bench.model, page: page, file: file, showFile: {}),
         as: "page-\(page)", look, size: NSSize(width: 590, height: height))
-      try draw(
-        SettingsView(model: bench.model, file: file, page: page, showFile: {}),
-        as: "window-\(page)", look, size: NSSize(width: 760, height: 620))
     }
     bench.model.shutDown()
   }
@@ -118,34 +129,22 @@ import struct Host.ModuleProblem
     return section
   }
 
-  /// Without `size`, the view takes as much room as it needs.
+  /// Without `size`, the view takes as much room as it needs. It is drawn in any
+  /// case, and kept as a picture only if there is a folder for it.
   private func draw(
-    _ view: some View, as name: String, _ look: ColorScheme, size: NSSize? = nil
-  ) throws {
-    let content = NSHostingView(rootView: view)
-    let size = size ?? content.fittingSize
-    #expect(size.width > 100 && size.height > 100)
-    // The window is never on the screen. Some controls draw only inside one.
-    let window = NSWindow(
-      contentRect: NSRect(origin: .zero, size: size), styleMask: [.titled], backing: .buffered,
-      defer: false)
-    window.isReleasedWhenClosed = false
-    window.appearance = NSAppearance(named: look == .dark ? .darkAqua : .aqua)
-    window.contentView = content
-    content.frame = NSRect(origin: .zero, size: size)
+    _ view: some View, as name: String, _ look: ColorScheme, size: NSSize? = nil,
+    in frame: PictureWindow.Frame = .none
+  ) async throws {
+    let window = PictureWindow(showing: view, size: size, look, in: frame)
+    defer { window.close() }
+    let content = try #require(window.contentView)
+    #expect(content.frame.width > 100 && content.frame.height > 100)
     content.layoutSubtreeIfNeeded()
-    RunLoop.current.run(until: .now + 0.05)
-    let picture = try #require(content.bitmapImageRepForCachingDisplay(in: content.bounds))
-    window.effectiveAppearance.performAsCurrentDrawingAppearance {
-      NSGraphicsContext.saveGraphicsState()
-      NSGraphicsContext.current = NSGraphicsContext(bitmapImageRep: picture)
-      NSColor.windowBackgroundColor.setFill()
-      content.bounds.fill()
-      NSGraphicsContext.restoreGraphicsState()
-      content.cacheDisplay(in: content.bounds, to: picture)
-    }
-    window.close()
+    let drawing = try #require(content.bitmapImageRepForCachingDisplay(in: content.bounds))
+    content.cacheDisplay(in: content.bounds, to: drawing)
+
     guard let folder = Self.folder else { return }
+    let picture = try await #require(window.photograph())
     let data = try #require(picture.representation(using: .png, properties: [:]))
     try data.write(
       to: URL(filePath: folder).appending(path: "\(name)-\(look == .dark ? "dark" : "light").png"))

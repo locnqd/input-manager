@@ -32,6 +32,8 @@ struct PanelContent: Equatable {
   struct Module: Equatable, Identifiable {
     var id: String
     var title: String
+    /// The name of an SF Symbol.
+    var symbol: String
     var isOn: Bool
     /// In plain words, such as "Running".
     var state: String
@@ -64,12 +66,14 @@ struct PanelContent: Equatable {
     isEnabled: Bool, hasPermission: Bool, isAsleep: Bool = false,
     searchProblem: SearchProblem? = nil,
     modules: [HostStatus.Module], scrollProblem: ModuleProblem? = nil,
-    startNews: StartNews? = nil, trouble: SettingsKeeper.Trouble? = nil
+    startNews: StartNews? = nil, trouble: SettingsKeeper.Trouble? = nil,
+    symbols: [String: String] = [:]
   ) {
     self.isEnabled = isEnabled
     self.modules = modules.map {
       Module(
-        $0, isEnabled: isEnabled, hasPermission: hasPermission, isAsleep: isAsleep,
+        $0, symbol: symbols[$0.id] ?? "gearshape", isEnabled: isEnabled,
+        hasPermission: hasPermission, isAsleep: isAsleep,
         isScrollingLeft: scrollProblem != nil)
     }
     notices = []
@@ -89,10 +93,11 @@ struct PanelContent: Equatable {
 
 extension PanelContent.Module {
   fileprivate init(
-    _ module: HostStatus.Module, isEnabled: Bool, hasPermission: Bool, isAsleep: Bool,
-    isScrollingLeft: Bool
+    _ module: HostStatus.Module, symbol: String, isEnabled: Bool, hasPermission: Bool,
+    isAsleep: Bool, isScrollingLeft: Bool
   ) {
-    self.init(id: module.id, title: module.title, isOn: module.isOn, state: "Running")
+    self.init(
+      id: module.id, title: module.title, symbol: symbol, isOn: module.isOn, state: "Running")
     if !module.isOn {
       state = "Off"
     } else if !isEnabled {

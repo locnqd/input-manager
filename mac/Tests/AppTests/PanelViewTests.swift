@@ -1,0 +1,114 @@
+import AppKit
+import Testing
+
+@testable import InputManager
+
+/// The panel as the keyboard and VoiceOver meet it.
+@MainActor struct PanelViewTests {
+  @Test func everyPartHasANameAndDoesWhatItSays() async throws {
+    var modules = [Self.module("trackpad"), Self.module("mouse"), Self.module("keyboard")]
+    modules[0].hasProblem = true
+    let panel = Panel(showing: modules, hasPermission: false)
+    defer { panel.window.close() }
+
+    let parts = try await panel.parts()
+    #expect(
+      parts.map(\.name).filter { !$0.isEmpty } == [
+        "Input Manager enabled", "Warning", "Open Privacy & Security…", "Devices", "The trackpad",
+        "Try The trackpad again", "The mouse", "The keyboard", "Settings…", "Quit Input Manager",
+      ])
+    #expect(
+      parts.filter { $0.role == .checkBox }.map(\.name) == [
+        "Input Manager enabled", "The trackpad", "The mouse", "The keyboard",
+      ])
+    #expect(parts.contains { $0.value == "State of the trackpad" })
+
+    for name in ["The mouse", "Try The trackpad again", "Settings…", "Quit Input Manager"] {
+      try #require(parts.first { $0.name == name }).press()
+    }
+    #expect(
+      panel.obeyed == [
+        .setModule("mouse", isOn: false), .tryModuleAgain("trackpad"), .openSettings, .quit,
+      ])
+  }
+
+  @Test func theKeysOfTheMenuRowsWork() async throws {
+    let panel = Panel(showing: [Self.module("mouse")])
+    defer { panel.window.close() }
+    _ = try await panel.parts()
+    #expect(panel.press(","))
+    #expect(panel.press("q"))
+    #expect(panel.obeyed == [.openSettings, .quit])
+  }
+
+  @Test func theMenuIconIsATemplateOfTheRightSize() {
+    #expect(MenuIcon.image.isTemplate)
+    #expect(MenuIcon.image.size == NSSize(width: 19, height: 18))
+  }
+
+  private static func module(_ id: String) -> PanelContent.Module {
+    PanelContent.Module(
+      id: id, title: "The \(id)", symbol: "gearshape", isOn: true, state: "State of the \(id)")
+  }
+}
+
+@MainActor private final class Panel {
+  private(set) var obeyed: [PanelCommand] = []
+  private(set) var window: PictureWindow!
+
+  init(showing modules: [PanelContent.Module], hasPermission: Bool = true) {
+    var content = PanelContent(isEnabled: true, hasPermission: hasPermission, modules: [])
+    content.modules = modules
+    window = PictureWindow(
+      showing: PanelSheet(content: content, obey: { [unowned self] in obeyed.append($0) }),
+      size: nil, .light, in: .panel)
+  }
+
+  func press(_ key: String) -> Bool {
+    NSEvent.keyEvent(
+      with: .keyDown, location: .zero, modifierFlags: .command, timestamp: 0,
+      windowNumber: window.windowNumber, context: nil, characters: key,
+      charactersIgnoringModifiers: key, isARepeat: false, keyCode: 0
+    ).map(window.performKeyEquivalent) ?? false
+  }
+
+  /// What VoiceOver finds, in its order.
+  func parts() async throws -> [Part] {
+    // SwiftUI makes the parts only once somebody seems to listen.
+    NSApplication.shared.perform(
+      NSSelectorFromString("accessibilitySetValue:forAttribute:"), with: true,
+      with: "AXEnhancedUserInterface"
+    )
+    _ = NSApplication.shared.setActivationPolicy(.prohibited)
+    window.orderBack(nil)
+    let content = try #require(window.contentView)
+    for _ in 1...200 {
+      let children = Part(object: content).children
+      if children.contains(where: { $0.name == "Quit Input Manager" }) { return children }
+      try await Task.sleep(for: .milliseconds(10))
+    }
+    Issue.record("The panel shows no parts to VoiceOver")
+    return []
+  }
+}
+
+/// SwiftUI's parts answer to the names of the protocol, but do not declare it.
+@MainActor private struct Part {
+  let object: NSObject
+
+  var role: NSAccessibility.Role? { ask("accessibilityRole").map(NSAccessibility.Role.init) }
+  var name: String { ask("accessibilityLabel") ?? "" }
+  var value: String? { ask("accessibilityValue") }
+  var children: [Part] {
+    (ask("accessibilityChildren") as [NSObject]?)?.map(Part.init) ?? []
+  }
+
+  /// As VoiceOver does it.
+  func press() { object.perform(#selector(NSAccessibilityProtocol.accessibilityPerformPress)) }
+
+  private func ask<Answer>(_ question: String) -> Answer? {
+    let question = Selector(question)
+    guard object.responds(to: question) else { return nil }
+    return object.perform(question)?.takeUnretainedValue() as? Answer
+  }
+}

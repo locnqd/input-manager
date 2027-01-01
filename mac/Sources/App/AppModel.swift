@@ -128,7 +128,8 @@ extension AppModel {
     PanelContent(
       isEnabled: settings.isEnabled, hasPermission: hasPermission, isAsleep: isAsleep,
       searchProblem: searchTrouble.problem, modules: status.modules,
-      scrollProblem: status.scrollProblem, startNews: startNews, trouble: keeper.trouble)
+      scrollProblem: status.scrollProblem, startNews: startNews, trouble: keeper.trouble,
+      symbols: Dictionary(uniqueKeysWithValues: entries.map { ($0.id, $0.symbol) }))
   }
 
   /// The window shows it too: a change there may not be saved.

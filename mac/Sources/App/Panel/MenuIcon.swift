@@ -1,15 +1,18 @@
 import AppKit
 
-/// A trackpad with three fingers on it.
+/// The traces of three fingers that swipe up.
 enum MenuIcon {
+  /// From the left, in points from the top left corner.
+  static let strokes = [
+    NSRect(x: 3, y: 4.5, width: 3, height: 11),
+    NSRect(x: 8, y: 2, width: 3, height: 11),
+    NSRect(x: 13, y: 4.5, width: 3, height: 11),
+  ]
+
   @MainActor static let image: NSImage = {
-    let image = NSImage(size: NSSize(width: 18, height: 18), flipped: false) { _ in
-      let pad = NSBezierPath(
-        roundedRect: NSRect(x: 1.5, y: 3.5, width: 15, height: 11), xRadius: 2.5, yRadius: 2.5)
-      pad.lineWidth = 1.4
-      pad.stroke()
-      for (x, y) in [(5.0, 8.0), (9.0, 9.6), (13.0, 8.0)] {
-        NSBezierPath(ovalIn: NSRect(x: x - 1.2, y: y - 1.2, width: 2.4, height: 2.4)).fill()
+    let image = NSImage(size: NSSize(width: 19, height: 18), flipped: true) { _ in
+      for stroke in strokes {
+        NSBezierPath(roundedRect: stroke, xRadius: 1.5, yRadius: 1.5).fill()
       }
       return true
     }
