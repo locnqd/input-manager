@@ -28,6 +28,7 @@ final class AppModel {
   private(set) var loginProblem: String?
   /// It runs in a moment.
   private(set) var actionOnTrial: Action?
+  @ObservationIgnored private var trial: Task<Void, Never>?
 
   /// Has to show this text to the user at once.
   @ObservationIgnored var tell: (String) -> Void = { _ in }
@@ -259,9 +260,10 @@ extension AppModel {
   func tryAction(_ action: Action, afterS: Double = 2) {
     guard actionOnTrial == nil else { return }
     actionOnTrial = action
-    Task {
+    trial = Task {
       try? await Task.sleep(for: .seconds(afterS))
       actionOnTrial = nil
+      guard !Task.isCancelled else { return }
       actions.run(action, for: .tap(fingers: 3, count: 1), dueAtMs: desktop.nowMs)
     }
   }
@@ -303,8 +305,8 @@ extension AppModel {
 extension AppModel {
   func macFallsAsleep() {
     log("the Mac goes to sleep")
-    actions.dropWaiting()
-    host.forgetEverything()
+    dropWaiting()
+    host.fallAsleep()
   }
 
   /// The trackpads may be others now.
@@ -314,7 +316,13 @@ extension AppModel {
   }
 
   func setAway(_ isAway: Bool) {
-    actions.dropWaiting()
+    dropWaiting()
     host.setAway(isAway)
+  }
+
+  /// Nobody knows which window is in front when the user comes back.
+  private func dropWaiting() {
+    trial?.cancel()
+    actions.dropWaiting()
   }
 }

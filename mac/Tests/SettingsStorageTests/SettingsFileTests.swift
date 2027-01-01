@@ -6,7 +6,7 @@ import Testing
 /// Each test has a folder of its own, which goes away with it.
 final class SettingsFileTests {
   private let folder = FileManager.default.temporaryDirectory
-    .appending(path: "input-manager-\(UUID().uuidString)")
+    .appending(path: "input-manager-test-\(UUID().uuidString)")
   private lazy var file = SettingsFile(folder: folder)
 
   deinit {

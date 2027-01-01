@@ -44,16 +44,28 @@ public final class TrackpadModule: Module {
   ) throws(ModuleProblem) {
     let devices = Devices()
     let clock = clock
-    try source.start { raw in
+    // First, or one that comes in between would be missed.
+    deviceWatch.start { send(.devicesChanged) }
+    try listen { raw in
       let touches = devices.all.withLock { all in
         Self.read(raw, by: &all[raw.device, default: Device()], nowMs: clock.nowMs)
       }
       for touch in touches { send(.touch(touch)) }
     }
-    deviceWatch.start { send(.devicesChanged) }
     self.send = send
     send(.scrolling(scrolling))
   }
+
+  private func listen(_ report: @escaping @Sendable (RawTouch) -> Void) throws(ModuleProblem) {
+    do {
+      try source.start(report)
+    } catch {
+      deviceWatch.stop()
+      throw error
+    }
+  }
+
+  public func hasOtherDevices() -> Bool { source.hasOtherDevices() }
 
   public func stop() {
     send = nil

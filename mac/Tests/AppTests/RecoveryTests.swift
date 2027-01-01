@@ -71,7 +71,7 @@ import Testing
     case .replaces:
       try changed.write(to: file(bench), atomically: true, encoding: .utf8)
     case .behindALink:
-      let real = bench.folder.appendingPathExtension("real")
+      let real = bench.folder.appending(path: "elsewhere")
       try FileManager.default.createDirectory(at: real, withIntermediateDirectories: false)
       let target = real.appending(path: "mine.json")
       try FileManager.default.moveItem(at: file(bench), to: target)
@@ -133,6 +133,80 @@ import Testing
     bench.model.change { $0.opensLinksInBackground = true }
     #expect(bench.saved == bench.model.settings.saved)
     bench.model.shutDown()
+  }
+
+  /// What the panel says must be true at the first start too: there were no
+  /// settings before.
+  @Test func aBrokenFileAfterAnUnreadableOneDoesNotClaimOlderSettings() async throws {
+    let folder = TestFolder()
+    try FileManager.default.createDirectory(at: folder.url, withIntermediateDirectories: true)
+    let file = folder.url.appending(path: "settings.json")
+    try Data(#"{"version": 2}"#.utf8).write(to: file)
+    let bench = ModelBench(testFolder: folder)
+    await bench.model.start()
+    try Data("{".utf8).write(to: file)
+    bench.model.lookAgain()
+    let text = try #require(bench.model.fileNotice?.text)
+    #expect(text.contains("now it cannot be read"))
+    #expect(text.contains("the settings that you see here count"))
+    #expect(!text.contains("from before"))
+    bench.model.shutDown()
+  }
+
+  // MARK: The trackpads
+
+  enum Restart: CaseIterable, Sendable { case wake, silence, user, permission, notice }
+  enum Arrival: CaseIterable, Sendable { case before, during, after }
+
+  /// macOS tells of a second trackpad around a restart, but lists it only later.
+  @Test(arguments: Restart.allCases, Arrival.allCases)
+  func aTrackpadThatComesAroundARestartIsOpened(restart: Restart, arrival: Arrival) async {
+    for lagsMs in [0.0, 300, 900, 2400] {
+      let bench = await ModelBench.running()
+      let touches = bench.touches
+      var nowMs = 30_000.0
+      let pass = { (ms: Double) in
+        nowMs += ms
+        bench.clock.advance(toMs: nowMs)
+        bench.settle()
+      }
+      bench.touch(4, atMs: nowMs)
+      let before = touches.timesStarted
+      let arrive = { @Sendable () -> Void in touches.plug(2, isThere: true, late: lagsMs > 0) }
+      if arrival == .before { arrive() }
+      if arrival == .during { touches.duringTheNextStart(arrive) }
+      switch restart {
+      case .wake:
+        bench.model.macFallsAsleep()
+        bench.model.macWokeUp()
+      case .silence: pass(1001)
+      case .user:
+        bench.model.setAway(true)
+        bench.model.setAway(false)
+      case .permission:
+        for allows in [false, true] {
+          bench.allow(allows)
+          bench.model.lookAgain()
+          bench.settle()
+        }
+      case .notice:
+        touches.plug(1, isThere: true)
+        bench.settle()
+        pass(501)
+      }
+      bench.settle()
+      if arrival == .after { arrive() }
+      pass(lagsMs)
+      touches.catchUp()
+      pass(4000)
+      #expect(touches.heard == [1, 2], "after \(lagsMs) ms")
+      let starts = touches.timesStarted
+      #expect(starts - before <= 2)
+      pass(60_000)
+      #expect(touches.timesStarted == starts, "and then no more")
+      bench.swipeUp(atMs: nowMs + 8, on: 2)
+      #expect(bench.finish() == newTab)
+    }
   }
 
   // MARK: The rest

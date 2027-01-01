@@ -85,7 +85,7 @@ import Testing
     bench.model.obey(.setEnabled(false))
     bench.model.shutDown()
 
-    let next = ModelBench(folder: bench.folder)
+    let next = ModelBench(testFolder: bench.testFolder)
     await next.model.start()
     next.settle()
     try await wait { next.model.panel.modules.count == 2 }
@@ -139,6 +139,16 @@ import Testing
     #expect(bench.finish() == newTab)
   }
 
+  /// It would run on waking up, or for somebody else.
+  @Test(arguments: [true, false])
+  func anActionOnTrialDoesNotOutliveSleepOrAnotherUser(sleeps: Bool) async throws {
+    let bench = await ModelBench.running()
+    bench.model.tryAction(.newTab, afterS: 0.05)
+    if sleeps { bench.model.macFallsAsleep() } else { bench.model.setAway(true) }
+    try await wait { bench.model.actionOnTrial == nil }
+    #expect(bench.finish().isEmpty)
+  }
+
   // MARK: Opening at login
 
   @Test(arguments: [
@@ -159,13 +169,13 @@ import Testing
   @Test(arguments: [#"{"app": {"opens"#, #"{"version": 2}"#, nil], [LoginState.off, .on])
   func withoutTheSettingsOfTheUserTheLoginItemStays(text: String?, before: LoginState) async throws
   {
-    let folder = FileManager.default.temporaryDirectory.appending(path: UUID().uuidString)
-    let file = folder.appending(path: "settings.json")
+    let folder = TestFolder()
+    let file = folder.url.appending(path: "settings.json")
     try FileManager.default.createDirectory(
-      at: text == nil ? file : folder, withIntermediateDirectories: true)
+      at: text == nil ? file : folder.url, withIntermediateDirectories: true)
     if let text { try Data(text.utf8).write(to: file) }
     for _ in 1...2 {
-      let bench = ModelBench(login: before, folder: folder)
+      let bench = ModelBench(login: before, testFolder: folder)
       await bench.model.start()
       #expect(bench.login.state == before)
       #expect(bench.login.timesTurned == 0)

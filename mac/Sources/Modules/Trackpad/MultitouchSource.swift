@@ -15,7 +15,10 @@ public final class MultitouchSource: TouchSource {
     let report: @Sendable (RawTouch) -> Void
   }
 
-  private var open: (framework: MultitouchFramework, started: [MTDevice])?
+  private var open: (framework: MultitouchFramework, started: [MTDevice], ids: [UInt64])?
+  /// Those that could not be started the last time. One that just came may only
+  /// need a moment, so it gets a second chance, and no third one.
+  private var refused: Set<UInt64> = []
 
   private let findFramework: () -> MultitouchFramework?
 
@@ -33,22 +36,42 @@ public final class MultitouchSource: TouchSource {
     let trackpads = list?.takeUnretainedValue() ?? ([] as CFArray)
     Self.receiver.withLock { $0 = Receiver(report: report) }
     var started: [MTDevice] = []
-    for index in 0..<CFArrayGetCount(trackpads) {
-      guard let device = CFArrayGetValueAtIndex(trackpads, index) else { continue }
-      let trackpad = MTDevice(mutating: device)
+    var ids: [UInt64] = []
+    var refused: Set<UInt64> = []
+    for trackpad in Self.devices(in: trackpads) {
+      let id = framework.identity(trackpad)
       framework.register(trackpad, contactsReported)
       if framework.start(trackpad, 0) == 0 {
         started.append(trackpad)
+        ids.append(id)
       } else {
         framework.unregister(trackpad, contactsReported)
+        refused.insert(id)
+        if self.refused.contains(id) { ids.append(id) }
       }
     }
-    open = (framework, started)
+    self.refused = refused
+    open = (framework, started, ids.sorted())
     if started.isEmpty {
       stop()
       list?.release()
       throw ModuleProblem("No trackpad found")
     }
+  }
+
+  private static func devices(in list: CFArray) -> [MTDevice] {
+    (0..<CFArrayGetCount(list)).compactMap {
+      CFArrayGetValueAtIndex(list, $0).map { MTDevice(mutating: $0) }
+    }
+  }
+
+  /// Opens nothing, so this list may go again.
+  public func hasOtherDevices() -> Bool {
+    guard let open else { return false }
+    let list = open.framework.listDevices()
+    defer { list?.release() }
+    let devices = list.map { Self.devices(in: $0.takeUnretainedValue()) } ?? []
+    return devices.map(open.framework.identity).sorted() != open.ids
   }
 
   /// The list of the devices is never released, nor is it in 4.5.3. macOS may

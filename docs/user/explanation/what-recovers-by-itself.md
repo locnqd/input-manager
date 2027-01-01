@@ -8,8 +8,8 @@ Input Manager is meant to run for weeks without you looking after it. This page 
 
 | What happens | What the app does |
 |---|---|
-| The Mac sleeps and wakes | It opens the trackpad anew. Gestures work again at once |
-| A trackpad comes, goes or is replaced | It opens the trackpads that are there, about a second later |
+| The Mac sleeps and wakes | It closes everything before, and opens it anew on waking. Gestures work again at once |
+| A trackpad comes, goes or is replaced | It opens the trackpads that are there, a few seconds later at the most |
 | There is no trackpad | It waits for one. The panel says "No trackpad found" |
 | Another user takes over the Mac | It closes everything until you are back |
 | You take the permission away | It notices within a few seconds, and stops all gestures |
@@ -19,7 +19,8 @@ Input Manager is meant to run for weeks without you looking after it. This page 
 | The part that recognizes gestures fails | It starts that part anew |
 | You change the settings file by hand | Your change counts as soon as the file is saved |
 | You delete the settings file | The settings stay, and your next change writes the file again |
-| The Mac takes the scrolling away from the app | It takes it back, or tries again for a while and after each sleep |
+| The Mac takes the scrolling away from the app | It takes it back. If that happens again and again, it stops and waits for you: see "Scrolling is left as it is" below |
+| The Mac does not let the app change scrolling at the start | It tries again for about eight seconds, and after each sleep |
 
 ## The panel says so, and you decide
 
@@ -29,7 +30,7 @@ Input Manager is meant to run for weeks without you looking after it. This page 
 | "Touches end without a word from the trackpad" | It fell silent three times within a minute | The same. Another trackpad may help |
 | "Stopped after repeated faults" | The app itself failed three times within a minute | The same. Please report it |
 | "Scrolling is left as it is" | The app could not change scrolling. Gestures work, but a swipe scrolls the page too | "Try Again" |
-| "Somebody changed the settings file, and now it cannot be read" | The settings from before go on, and the file is left alone | Put the file in order, or click "Start a New File" |
+| "Somebody changed the settings file, and now it cannot be read" | The settings that you see in the window count, and the file is left alone | Put the file in order, or click "Start a New File" |
 | "Your settings are not saved" | The disk is full, for example | Make room, then click "Save Again" |
 
 Switching off stops here on purpose. An app that goes on with data it does not understand might press keys that you did not ask for.

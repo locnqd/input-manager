@@ -20,14 +20,16 @@ import Testing
     beginSwipe(bench, atMs: 21_000)
     #expect(!bench.fingersScroll)
     center.post(name: NSWorkspace.willSleepNotification, object: nil)
-    #expect(bench.fingersScroll)
+    #expect(!bench.scrolling.isOpen)
+    // Before the Mac really sleeps, and while it wakes up.
+    bench.swipeUp(atMs: 21_060)
     let before = bench.scrolling.timesOpened
     center.post(name: NSWorkspace.didWakeNotification, object: nil)
     for _ in 1...200 where bench.scrolling.timesOpened == before || !bench.scrolling.isOpen {
       try await Task.sleep(for: .milliseconds(10))
     }
     #expect(bench.scrolling.timesOpened == before + 1, "a new tap, and only one")
-    bench.lift(atMs: 21_100)
+    bench.lift(atMs: 21_200)
     bench.swipeUp(atMs: 23_000)
     #expect(bench.finish() == newTab)
     withExtendedLifetime(watch) {}

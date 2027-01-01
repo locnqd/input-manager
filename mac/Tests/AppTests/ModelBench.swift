@@ -28,7 +28,8 @@ final class ModelBench {
   let scrolling = MadeUpTap.Player()
   let desktop: WrittenDesktop
   let login: MadeUpLogin
-  let folder: URL
+  let testFolder: TestFolder
+  var folder: URL { testFolder.url }
   let model: AppModel
   private let user: User
   private let log = Log()
@@ -43,11 +44,11 @@ final class ModelBench {
   /// up for a new tab.
   init(
     login: LoginState = .notHere, wantsLogin: Bool = true, allows: Bool = true,
-    folder: URL = FileManager.default.temporaryDirectory.appending(path: UUID().uuidString),
+    testFolder: TestFolder = TestFolder(),
     savesForSure: Bool = true,
     makeCore: @escaping AppModel.MakeCore = { try GestureCore(settings: $0) }
   ) {
-    self.folder = folder
+    self.testFolder = testFolder
     desktop = WrittenDesktop(clock: clock)
     let user = User()
     user.allows = allows
@@ -60,7 +61,7 @@ final class ModelBench {
     first.opensAtLogin = wantsLogin
     first.file[section: "trackpad"][section: "four_finger_swipes"][section: "up"].set(
       "action", to: "new_tab")
-    var file = SettingsFile(folder: folder)
+    var file = SettingsFile(folder: testFolder.url)
     if !savesForSure { file.makeSure = { _ in true } }
     let keeper = SettingsKeeper(
       file: file, defaults: first.file, first: { first.file })
@@ -96,22 +97,25 @@ final class ModelBench {
     return AppSettings(file: settings)
   }
 
-  func touch(_ fingers: Int, atMs: Double, up: Float = 0) {
+  func touch(_ fingers: Int, atMs: Double, up: Float = 0, on trackpad: UInt64 = 1) {
     clock.advance(toMs: atMs)
     let points = (0..<fingers).map { Point(x: 0.3 + Float($0) * 0.1, y: 0.4 + up) }
-    touches.touch(TouchReport(atMs: atMs, device: 1, fingers: Int32(fingers), points: points))
+    touches.touch(
+      TouchReport(atMs: atMs, device: trackpad, fingers: Int32(fingers), points: points))
     model.host.settle()
   }
 
-  func swipeUp(atMs: Double) {
-    for step in 0...10 { touch(4, atMs: atMs + Double(step) * 8, up: Float(step) * 0.02) }
-    lift(atMs: atMs + 88)
+  func swipeUp(atMs: Double, on trackpad: UInt64 = 1) {
+    for step in 0...10 {
+      touch(4, atMs: atMs + Double(step) * 8, up: Float(step) * 0.02, on: trackpad)
+    }
+    lift(atMs: atMs + 88, on: trackpad)
   }
 
   /// A gesture is judged when the first finger is gone while others are left.
-  func lift(atMs: Double) {
-    touch(3, atMs: atMs, up: 0.2)
-    touch(0, atMs: atMs + 8)
+  func lift(atMs: Double, on trackpad: UInt64 = 1) {
+    touch(3, atMs: atMs, up: 0.2, on: trackpad)
+    touch(0, atMs: atMs + 8, on: trackpad)
   }
 
   /// Twice, as a module that starts tells the Host what it needs.

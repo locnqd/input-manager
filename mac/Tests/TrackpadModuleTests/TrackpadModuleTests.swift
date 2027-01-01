@@ -33,7 +33,7 @@ private final class Bench {
   /// `ownMs` is the time by the clock of the trackpad.
   func touch(_ points: [Point], ownMs: Double = 1000, recordLength: Int = 96) -> TouchReport? {
     player.touch(
-      TouchReport(atMs: ownMs, device: 7, fingers: Int32(points.count), points: points),
+      TouchReport(atMs: ownMs, device: 1, fingers: Int32(points.count), points: points),
       recordLength: recordLength)
     return sent.reports.withLock { $0.last }
   }
@@ -117,27 +117,42 @@ struct ContactReaderTests {
 /// The framework is told to start and stop, but has nothing to say about
 /// touches that are still on their way.
 @Suite(.serialized) struct DeviceListTests {
-  private final class MadeUpDevice: Sendable {}
+  /// Lives as long as a list that has it. The Mac finds it again by its number.
+  private final class MadeUpDevice: Sendable {
+    let id: UInt32
+    init(_ id: UInt32) { self.id = id }
+  }
   private struct Devices {
+    var there: [UInt32] = [1]
     weak var newest: MadeUpDevice?
     var startResult: Int32 = 0
     var calls: [String] = []
   }
   private static let devices = Mutex(Devices())
 
-  private func source(startResult: Int32) -> MultitouchSource {
+  private func source(startResult: Int32 = 0, tellsWhich: Bool = true) -> MultitouchSource {
     Self.devices.withLock { $0 = Devices(startResult: startResult) }
     return MultitouchSource {
       MultitouchFramework(
         createList: {
-          let device = MadeUpDevice()
-          DeviceListTests.devices.withLock { $0.newest = device }
-          return Unmanaged.passRetained([device] as CFArray)
+          let devices = DeviceListTests.devices.withLock { state in
+            let devices = state.there.map { MadeUpDevice($0) }
+            state.newest = devices.last
+            return devices
+          }
+          return Unmanaged.passRetained(devices as CFArray)
         },
         register: { _, _ in DeviceListTests.devices.withLock { $0.calls.append("register") } },
         unregister: { _, _ in DeviceListTests.devices.withLock { $0.calls.append("unregister") } },
-        start: { _, _ in DeviceListTests.devices.withLock { $0.startResult } },
-        stop: { _ in DeviceListTests.devices.withLock { $0.calls.append("stop") } })
+        start: { device, _ in
+          let id = Unmanaged<MadeUpDevice>.fromOpaque(device).takeUnretainedValue().id
+          let isRefused = DeviceListTests.refused.withLock { $0 == id }
+          return isRefused ? 1 : DeviceListTests.devices.withLock { $0.startResult }
+        },
+        stop: { _ in DeviceListTests.devices.withLock { $0.calls.append("stop") } },
+        identity: {
+          tellsWhich ? UInt64(Unmanaged<MadeUpDevice>.fromOpaque($0).takeUnretainedValue().id) : 0
+        })
     }
   }
 
@@ -145,7 +160,7 @@ struct ContactReaderTests {
 
   @Test func aDeviceThatWasStartedIsKeptForGood() throws {
     do {
-      let source = source(startResult: 0)
+      let source = source()
       try autoreleasepool { try source.start { _ in } }
       source.stop()
     }
@@ -161,6 +176,41 @@ struct ContactReaderTests {
     }
     #expect(!deviceIsThere)
   }
+
+  @Test(arguments: [true, false])
+  func itKnowsWhetherThereAreOtherDevices(tellsWhich: Bool) throws {
+    let source = source(tellsWhich: tellsWhich)
+    #expect(!source.hasOtherDevices(), "none are opened")
+    try source.start { _ in }
+    for (there, isOther) in [
+      ([1], false), ([1, 2], true), ([], true), ([2], tellsWhich), ([1], false),
+    ] as [([UInt32], Bool)] {
+      Self.devices.withLock { $0.there = there }
+      autoreleasepool { #expect(source.hasOtherDevices() == isOther, "\(there)") }
+      if there != [1] { #expect(!deviceIsThere, "this list goes again") }
+    }
+    Self.devices.withLock { $0.there = [2, 1] }
+    source.stop()
+    try source.start { _ in }
+    Self.devices.withLock { $0.there = [1, 2] }
+    #expect(!source.hasOtherDevices(), "the order says nothing")
+    source.stop()
+  }
+
+  /// Or the trackpads would be opened anew without an end.
+  @Test func aDeviceThatRefusesToStartIsTriedOnlyOnceMore() throws {
+    let source = source()
+    Self.devices.withLock { $0.there = [1, 2] }
+    Self.refused.withLock { $0 = 2 }
+    defer { Self.refused.withLock { $0 = nil } }
+    try source.start { _ in }
+    #expect(source.hasOtherDevices())
+    source.stop()
+    try source.start { _ in }
+    #expect(!source.hasOtherDevices())
+    source.stop()
+  }
+  private static let refused = Mutex<UInt32?>(nil)
 }
 
 struct TrackpadClockTests {

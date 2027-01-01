@@ -3,11 +3,14 @@ import OldApp
 import SettingsStorage
 import Testing
 
+import class DeveloperKit.TestFolder
+
 @testable import InputManager
 
 /// What the app begins with, from made-up files and made-up old settings.
 @MainActor struct StartTests {
-  private let folder = FileManager.default.temporaryDirectory.appending(path: UUID().uuidString)
+  private let testFolder = TestFolder()
+  private var folder: URL { testFolder.url }
   private var file: SettingsFile { SettingsFile(folder: folder) }
   private var defaults: AppSettings { AppSettings(defaultsOf: allModules) }
 

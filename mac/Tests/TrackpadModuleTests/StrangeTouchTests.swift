@@ -54,7 +54,7 @@ private final class StrangeBench {
     clock.advance(toMs: atMs)
     player.touch(
       TouchReport(
-        atMs: ownMs ?? atMs, device: 7, fingers: Int32(fingers),
+        atMs: ownMs ?? atMs, device: 1, fingers: Int32(fingers),
         points: (0..<fingers).map { Point(x: 0.3 + Float($0) * 0.1, y: 0.4) }),
       recordLength: recordLength)
     host.settle()
@@ -92,6 +92,41 @@ struct StrangeTouchTests {
     #expect(bench.actions == [])
     #expect(bench.problem == "Touch data is not usable")
     #expect(!bench.player.isOpen)
+    bench.host.shutDown()
+  }
+
+  /// The watch comes before the list, or nobody would hear of it.
+  @Test func aTrackpadThatComesWhileTheOthersAreOpenedIsHeard() throws {
+    let player = MadeUpTrackpad.Player()
+    let module = TrackpadModule(
+      source: MadeUpTrackpad(player: player), clock: ManualClock(),
+      deviceWatch: MadeUpDeviceWatch(player: player))
+    player.duringTheNextStart { player.plug(2, isThere: true) }
+    let notices = Mutex(0)
+    try module.start { event in
+      if case .devicesChanged = event { notices.withLock { $0 += 1 } }
+    }
+    #expect(notices.withLock { $0 } == 1)
+    #expect(module.hasOtherDevices())
+    module.stop()
+  }
+
+  /// Without a time, a hand that rests looks like a tap.
+  @Test(arguments: [40.0, 120, 500, 980])
+  func aClockThatStandsStillSwitchesItOff(restsMs: Double) async {
+    let bench = await StrangeBench()
+    for index in 0..<4 {
+      let atMs = 21_000 + Double(index) * 2000
+      for step in stride(from: 0, through: restsMs, by: 8) {
+        bench.touch(4, atMs: atMs + step, ownMs: 21_000)
+      }
+      bench.touch(3, atMs: atMs + restsMs + 8, ownMs: 21_000)
+      bench.touch(0, atMs: atMs + restsMs + 16, ownMs: 21_000)
+      bench.clock.advance(toMs: atMs + restsMs + 800)
+      bench.host.settle()
+    }
+    #expect(bench.actions == [])
+    #expect(bench.problem == "Touch data is not usable")
     bench.host.shutDown()
   }
 
@@ -147,14 +182,29 @@ struct StrangeTouchTests {
     bench.touch(4, atMs: 21_000)
     bench.player.plug(isThere: true)
     bench.host.settle()
-    #expect(bench.player.isOpen)
-    bench.touch(4, atMs: 21_030)
-    bench.touch(0, atMs: 21_060)
-    bench.clock.advance(toMs: 22_000)
+    bench.touch(4, atMs: 21_450)
+    #expect(bench.player.timesStarted == 1)
+    bench.clock.advance(toMs: 21_501)
+    #expect(bench.player.timesStarted == 2)
+    bench.touch(4, atMs: 21_530)
+    bench.touch(0, atMs: 21_560)
+    bench.clock.advance(toMs: 22_400)
     bench.host.settle()
     #expect(bench.actions == [])
     bench.tap(atMs: 23_000)
     #expect(bench.actions.count == 1)
+    bench.host.shutDown()
+  }
+
+  /// Otherwise the notice would end a touch that is fine.
+  @Test func aNoticeAboutTheSameTrackpadsChangesNothing() async {
+    let bench = await StrangeBench()
+    bench.player.notice()
+    bench.host.settle()
+    for ms in stride(from: 20_400.0, through: 23_600, by: 400) { bench.tap(atMs: ms + 8) }
+    bench.clock.advance(toMs: 60_000)
+    #expect(bench.player.timesStarted == 1)
+    #expect(bench.actions.count == 9)
     bench.host.shutDown()
   }
 

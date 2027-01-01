@@ -28,8 +28,8 @@ struct ReportCheck {
     }
     guard raw.seconds.isFinite else { return .strange }
     // Between two touches, a trackpad may start its clock anew.
-    let runsBackwards = isTouched && raw.seconds < latestSeconds
+    let runsOn = !isTouched || raw.seconds > latestSeconds
     latestSeconds = raw.seconds
-    return runsBackwards ? .strange : .good
+    return runsOn ? .good : .strange
   }
 }

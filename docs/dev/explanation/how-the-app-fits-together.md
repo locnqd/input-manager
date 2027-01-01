@@ -83,8 +83,8 @@ There is no way to ask every app what is selected, except to copy it. So the cli
 | The touch data makes no sense | The module is switched off, and the panel says "Touch data is not usable" |
 | A module cannot start, such as without a trackpad | The panel says why, and the Host tries again every 5 seconds and when the Mac wakes up. There you can try at once, or switch the module off |
 | The permission is missing, or is taken away | No module runs, the scroll gate is closed, and the panel says where to grant it. Once it is granted, all of it comes back by itself |
-| The Mac goes to sleep | Whatever waited is dropped |
-| The Mac slept | All modules start again, because there may be other trackpads |
+| The Mac goes to sleep | All modules and the scroll gate close until it wakes up, and whatever waited is dropped |
+| The Mac slept | All modules start again |
 
 [How the app recovers](how-the-app-recovers.md) has all of it: other users, trackpads that come and go, odd reports, and a settings file changed by hand.
 

@@ -19,6 +19,11 @@ public actor Host {
   /// scroll gate. So it is tried a few times more.
   static let gateTries = 5
   static let gateTriesAgainAfterMs = 2000.0
+  /// When to look for other devices, after a start and after each notice. One
+  /// trackpad appears in several steps, and may be listed later than macOS tells
+  /// of it. One that comes during a start may not be told of at all. The first
+  /// look comes before a trackpad that is gone counts as silent.
+  static let looksForDevicesAfterMs = [500.0, 1500, 3000]
 
   private struct Slot {
     let module: any Module
@@ -32,6 +37,8 @@ public actor Host {
     var run = 0
     var faultsAtMs: [Double] = []
     var silencesAtMs: [Double] = []
+    /// When to look for other devices, the next time first.
+    var looksAtMs: [Double] = []
   }
 
   nonisolated let queue = DispatchSerialQueue(label: "Host", qos: .userInteractive)
@@ -50,6 +57,7 @@ public actor Host {
   private var isEnabled = false
   /// Another user is at the Mac.
   private var isAway = false
+  private var isAsleep = false
   private var slots: [Slot] = []
   private var core: (any Recognizer)?
   /// The module whose event the core saw last. A wake-up belongs to it too.
@@ -60,6 +68,8 @@ public actor Host {
   private var wakeAtMs: Double?
   /// Only there while a module cannot start.
   private var secondTry: (any HostTimer)?
+  /// Only there for a few seconds after a start or a notice.
+  private var deviceLook: (any HostTimer)?
   /// Only there while a finger is down.
   private var silenceCheck: (any HostTimer)?
   private var lastStatus: HostStatus?
@@ -167,6 +177,7 @@ extension Host {
 
   private func openAllAnew() {
     log("opening all devices anew")
+    isAsleep = false
     for index in slots.indices { stop(index) }
     // It could not be opened. Maybe it can now.
     if scrollProblem != nil, gateTriesLeft < Self.gateTries { forgetScrollProblem() }
@@ -186,11 +197,16 @@ extension Host {
     }
   }
 
-  /// Whatever was begun leads to nothing. To be called before the Mac sleeps: the
-  /// clock stands still then, and a tap that waits would act on waking up. Not
+  /// Closes everything until `restartModules`. To be called before the Mac sleeps:
+  /// the clock stands still then, and a tap that waits would act on waking up. Not
   /// to be called from the queue of the Host.
-  public nonisolated func forgetEverything() {
-    queue.sync { assumeIsolated { $0.forget() } }
+  public nonisolated func fallAsleep() {
+    queue.sync {
+      assumeIsolated {
+        $0.isAsleep = true
+        $0.update()
+      }
+    }
   }
 
   private func forget() {
@@ -215,8 +231,7 @@ extension Host {
   private func update() {
     for index in slots.indices {
       let slot = slots[index]
-      let shouldRun =
-        isEnabled && !isAway && slot.isOn && (slot.problem == nil || slot.isTriedAgain)
+      let shouldRun = mayRun && slot.isOn && (slot.problem == nil || slot.isTriedAgain)
       if shouldRun && !slot.isRunning { start(index) }
       if !shouldRun && slot.isRunning { stop(index) }
     }
@@ -233,8 +248,10 @@ extension Host {
     planSecondTry()
   }
 
+  private var mayRun: Bool { isEnabled && !isAway && !isAsleep }
+
   private func planSecondTry() {
-    guard isEnabled, !isAway, slots.contains(where: { $0.isOn && $0.isTriedAgain }) else {
+    guard mayRun, slots.contains(where: { $0.isOn && $0.isTriedAgain }) else {
       secondTry = nil
       return
     }
@@ -259,6 +276,7 @@ extension Host {
       slots[index].problem = nil
       slots[index].isTriedAgain = false
       log("\(slots[index].module.id): on")
+      planLooks(at: index)
     } catch {
       slots[index].problem = error
       slots[index].isTriedAgain = true
@@ -273,10 +291,46 @@ extension Host {
     slots[index].module.stop()
     slots[index].isRunning = false
     slots[index].scrollNeeds = []
+    slots[index].looksAtMs = []
+    setDeviceLook()
     touches.moduleStopped(index)
     // The core may be in the middle of a gesture whose end never comes.
     forget()
     log("\(slots[index].module.id): off")
+  }
+
+  private func planLooks(at index: Int) {
+    let now = clock.nowMs
+    slots[index].looksAtMs = Self.looksForDevicesAfterMs.map { now + $0 }
+    setDeviceLook()
+  }
+
+  private func setDeviceLook() {
+    guard let next = slots.compactMap(\.looksAtMs.first).min() else {
+      deviceLook = nil
+      return
+    }
+    let timer =
+      deviceLook
+      ?? clock.makeTimer(on: queue) { [weak self] in
+        self?.assumeIsolated { $0.lookForDevices() }
+      }
+    deviceLook = timer
+    timer.set(toMs: next)
+  }
+
+  /// A module is only started anew if that makes a difference: it ends the touch
+  /// that is going on.
+  private func lookForDevices() {
+    let now = clock.nowMs
+    for index in slots.indices where slots[index].looksAtMs.contains(where: { $0 <= now }) {
+      slots[index].looksAtMs.removeAll { $0 <= now }
+      guard slots[index].module.hasOtherDevices() else { continue }
+      log("\(slots[index].module.id): devices came or went")
+      stop(index)
+      update()
+    }
+    setDeviceLook()
   }
 
   private func switchOff(_ index: Int, because message: String) {
@@ -393,10 +447,7 @@ extension Host {
     case .scrolling(let needs):
       slots[index].scrollNeeds = needs
       update()
-    case .devicesChanged:
-      log("\(slots[index].module.id): devices came or went")
-      stop(index)
-      update()
+    case .devicesChanged: planLooks(at: index)
     }
   }
 
@@ -409,7 +460,8 @@ extension Host {
       silenceCheck
       ?? clock.makeTimer(on: queue) { [weak self] in
         // Reports that arrived while the Host was busy come first.
-        self?.queue.async { self?.assumeIsolated { $0.checkSilence() } }
+        guard let self else { return }
+        queue.async { self.assumeIsolated { $0.checkSilence() } }
       }
     silenceCheck = timer
     timer.set(toMs: oldest + UnfinishedTouches.silenceMs + 1)

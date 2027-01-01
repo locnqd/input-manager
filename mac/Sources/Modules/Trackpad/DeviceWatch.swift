@@ -2,7 +2,7 @@ import Foundation
 import IOKit
 
 /// Tells when a trackpad comes or goes. The framework that reports the touches
-/// does not.
+/// does not. One trackpad can lead to several notices.
 public protocol DeviceWatching: AnyObject {
   /// `changed` may be called from any thread.
   func start(_ changed: @escaping @Sendable () -> Void)
@@ -11,23 +11,11 @@ public protocol DeviceWatching: AnyObject {
 
 /// Asks macOS. Nothing is opened for that.
 public final class DeviceWatch: DeviceWatching {
-  /// One trackpad makes several devices, and the framework lists them a moment
-  /// after macOS has found them.
-  private static let settlesAfterS = 1.0
-
-  /// Used on its queue only.
-  private final class Listener: @unchecked Sendable {
+  private final class Listener: Sendable {
     let changed: @Sendable () -> Void
     let queue = DispatchQueue(label: "Trackpads")
-    var news: DispatchWorkItem?
-    init(changed: @escaping @Sendable () -> Void) { self.changed = changed }
 
-    func tellSoon() {
-      news?.cancel()
-      let news = DispatchWorkItem(block: changed)
-      self.news = news
-      queue.asyncAfter(deadline: .now() + DeviceWatch.settlesAfterS, execute: news)
-    }
+    init(changed: @escaping @Sendable () -> Void) { self.changed = changed }
   }
 
   private let name: String
@@ -48,7 +36,7 @@ public final class DeviceWatch: DeviceWatching {
         port, kind, IOServiceMatching(name),
         { info, iterator in
           DeviceWatch.empty(iterator)
-          Unmanaged<Listener>.fromOpaque(info!).takeUnretainedValue().tellSoon()
+          Unmanaged<Listener>.fromOpaque(info!).takeUnretainedValue().changed()
         }, Unmanaged.passUnretained(listener).toOpaque(), &iterator)
       guard result == KERN_SUCCESS else { continue }
       // macOS tells of the next one only when all known ones are taken out.
@@ -62,7 +50,6 @@ public final class DeviceWatch: DeviceWatching {
     guard let open else { return }
     // On its queue, so that no news is under way.
     open.listener.queue.sync {
-      open.listener.news?.cancel()
       for iterator in open.iterators { IOObjectRelease(iterator) }
       IONotificationPortDestroy(open.port)
     }
