@@ -91,10 +91,10 @@ private struct ModuleRow: View {
       .accessibilityLabel(module.title)
       .accessibilityHint(module.state)
     }
-    if module.hasProblem {
-      Button("Try Again") { obey(.tryModuleAgain(module.id)) }
+    if let button = module.button {
+      Button(button.title) { obey(button.command) }
         .controlSize(.small)
-        .accessibilityLabel("Try \(module.title) again")
+        .accessibilityLabel("\(button.title): \(module.title)")
         // Below the name.
         .padding(.leading, PanelRow.inset + 38)
         .padding(.vertical, 4)

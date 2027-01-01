@@ -1,3 +1,4 @@
+import AppKit
 import Carbon.HIToolbox
 import DeveloperKit
 import Foundation
@@ -10,6 +11,7 @@ import Testing
 @MainActor struct KeyboardPageTests {
   private let system = MadeUpKeyboards()
   private let folder = TestFolder()
+  private let center = NotificationCenter()
   private let tables: KeyTables
   private let state: KeyboardPageState
   private let office = KeyboardStatus.Keyboard(id: KeyBench.officeID, name: "Office")
@@ -18,6 +20,7 @@ import Testing
   init() {
     tables = KeyTables(folder: folder.url, system: system, log: { _ in })
     state = KeyboardPageState(tables: tables)
+    state.center = center
   }
 
   private func key(_ name: String) throws -> Key { try #require(Key(named: name)) }
@@ -61,16 +64,16 @@ import Testing
     state.choose(try key("tab"), for: field(.to), of: office, in: &section)
     state.choose(try key("caps_lock"), for: field(.from), of: office, in: &section)
     #expect(state.question?.change.to.name == "escape")
-    state.answer(replace: false, in: &section)
+    state.leaveAsItIs()
     #expect(state.question == nil && keys(section) == ["caps_lock escape", "f1 f2"])
     state.choose(try key("caps_lock"), for: field(.from), of: office, in: &section)
-    state.answer(replace: true, in: &section)
+    state.replace(try #require(state.question), in: &section)
     #expect(keys(section) == ["caps_lock tab", "f1 f2"])
 
     // The same for a line that is there already.
     let line = try key("f1")
     state.choose(try key("caps_lock"), for: field(.from, of: line), of: office, in: &section)
-    state.answer(replace: true, in: &section)
+    state.replace(try #require(state.question), in: &section)
     #expect(keys(section) == ["caps_lock f2"])
   }
 
@@ -80,7 +83,7 @@ import Testing
     try add("caps_lock", "escape", in: &section)
     state.addLine(for: office)
     state.choose(try key("caps_lock"), for: field(.from), of: office, in: &section)
-    state.answer(replace: true, in: &section)
+    state.replace(try #require(state.question), in: &section)
     #expect(keys(section) == ["caps_lock escape"])
     state.choose(try key("tab"), for: field(.to), of: office, in: &section)
     #expect(keys(section) == ["caps_lock tab"])
@@ -93,7 +96,6 @@ import Testing
     state.addLine(for: office)
     state.choose(try key("q"), for: field(.from), of: office, in: &section)
     #expect(state.waiting(in: KeyboardSettings(section)).map(\.name) == ["q"])
-    state.lookSoon()
     tables.settle()
     #expect(system.timesAsked == 0)
 
@@ -112,7 +114,10 @@ import Testing
     system.plugIn(KeyBench.office)
     tables.wish([office.id: [KeyChange(from: try key("caps_lock"), to: try key("escape"))]])
     tables.start { _ in }
-    state.wait(for: field(.from))
+    let page = Task { await state.whilePageIsShown() }
+    defer { page.cancel() }
+    while !state.isShown { await Task.yield() }
+    state.wait(for: field(.from)) { _, _ in }
     for _ in 1...500 where !state.isPaused { try await Task.sleep(for: .milliseconds(10)) }
     #expect(system.keyboard(1)?.counts == [])
     let code = UInt16(kVK_Command)
@@ -124,6 +129,68 @@ import Testing
     #expect(taken.0 == command && taken.1 == field(.from) && state.field == nil)
     tables.settle()
     #expect(system.keyboard(1)?.counts == [Key.line("caps_lock", "escape")])
+  }
+
+  enum End: CaseIterable {
+    case keyboardGone, pageGone, windowLeft, windowClosed, minimised, appLeft
+  }
+
+  @Test(arguments: End.allCases) func nothingWaitsOnceTheUserIsElsewhere(end: End) async throws {
+    let keyboard = system.plugIn(KeyBench.office)
+    tables.wish([office.id: [KeyChange(from: try key("caps_lock"), to: try key("escape"))]])
+    tables.start { _ in }
+    state.wait(for: field(.from)) { _, _ in }
+    #expect(state.field == nil && !state.isListening, "the page is not shown")
+
+    let page = Task { await state.whilePageIsShown() }
+    defer { page.cancel() }
+    for _ in 1...500 where !state.isShown || state.status.connected.isEmpty {
+      try await Task.sleep(for: .milliseconds(10))
+    }
+    state.wait(for: field(.from)) { _, _ in }
+    tables.settle()
+    #expect(state.isListening && system.keyboard(keyboard)?.counts == [])
+
+    func post(_ name: Notification.Name) {
+      center.post(name: name, object: nil)
+    }
+    switch end {
+    case .keyboardGone:
+      system.unplug(keyboard)
+      tables.look()
+    case .pageGone: page.cancel()
+    case .windowLeft: post(NSWindow.didResignKeyNotification)
+    case .windowClosed: post(NSWindow.willCloseNotification)
+    case .minimised: post(NSWindow.didMiniaturizeNotification)
+    case .appLeft: post(NSApplication.didResignActiveNotification)
+    }
+    for _ in 1...500 where state.field != nil { try await Task.sleep(for: .milliseconds(10)) }
+    #expect(state.field == nil && !state.isListening)
+    tables.settle()
+    #expect(end == .keyboardGone || system.keyboard(keyboard)?.counts.count == 1)
+  }
+
+  @Test func whatNoKeyGivesIsNamedNowAndForLater() async throws {
+    func lost(_ changes: [(String, String)]) throws -> [[String]] {
+      let changes = try changes.map { KeyChange(from: try key($0.0), to: try key($0.1)) }
+      let lost = state.lost(by: changes)
+      return [lost.atLast.map(\.name), lost.untilAllowed.map(\.name)]
+    }
+    let swap = [("escape", "grave"), ("grave", "escape")]
+    #expect(try lost(swap) == [[], []], "neither half counts yet")
+    #expect(
+      state.waiting(in: try swap.map { KeyChange(from: try key($0.0), to: try key($0.1)) })
+        .map(\.name) == ["escape", "grave"])
+    // Not a swap: the letter brings Escape back only with the permission.
+    let moved = [("escape", "tab"), ("q", "escape")]
+    #expect(try lost(moved) == [[], ["escape"]])
+    #expect(try lost([("escape", "tab")]) == [["escape"], []])
+    system.allow(.allowed)
+    tables.look()
+    for _ in 1...500 where state.status.inputMonitoring != .allowed {
+      try await Task.sleep(for: .milliseconds(10))
+    }
+    #expect(try lost(moved) == [[], []])
   }
 }
 

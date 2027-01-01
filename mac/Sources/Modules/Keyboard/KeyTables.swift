@@ -9,10 +9,15 @@ import Synchronization
 ///
 /// macOS keeps a table until the keyboard is unplugged or the Mac starts anew,
 /// whether this app runs or not. So what is ours is noted down before macOS gets
-/// it, and taken out again when it should not count any more.
+/// it, and taken out again when it should not count any more. If macOS does not
+/// take it out, that is tried again for as long as the app runs.
 public final class KeyTables: Sendable {
   /// macOS does not tell when Input Monitoring is granted or taken back.
   static let asksEverySeconds = 5
+  /// When the keys do not come back. The app may be about to quit, so these tries
+  /// follow at once.
+  static let triesToGiveBack = 3
+  static let pauseBetweenTriesMs: UInt32 = 50
 
   private struct State {
     var wishes: [String: [KeyChange]] = [:]
@@ -23,6 +28,10 @@ public final class KeyTables: Sendable {
     /// Services that got their restricted keys from this run of the app, with the
     /// permission that it has now. An earlier run may have been left out.
     var sureOf: Set<UInt64> = []
+    /// Services whose Caps Lock is something else by now.
+    var withoutCapsLock: Set<UInt64> = []
+    /// Lines of ours may still be there that should be gone, or macOS refused.
+    var isStuck = false
     var inputMonitoring: InputMonitoring?
     var status = KeyboardStatus()
     var tellModule: (@Sendable (ModuleProblem?) -> Void)?
@@ -73,33 +82,44 @@ extension KeyTables {
     }
   }
 
-  /// When it returns, all keys do again what they did.
+  /// When it returns, all keys do again what they did. If macOS does not do its
+  /// part, `tell` from the start hears of it, and again once it is done.
   func stop() {
     state.withLock { state in
       state.isOn = false
-      state.tellModule = nil
-      setTimer(&state)
-      if !state.record.lines.isEmpty { look(&state) }
+      guard !state.record.lines.isEmpty else {
+        state.tellModule?(nil)
+        state.tellModule = nil
+        return setTimer(&state)
+      }
+      look(&state)
+      for _ in 1..<Self.triesToGiveBack where state.isStuck {
+        usleep(Self.pauseBetweenTriesMs * 1000)
+        look(&state)
+      }
     }
   }
 
   /// Keyboards may have come, or the permission.
   func look() { state.withLock { look(&$0) } }
 
-  func checkInputMonitoring() {
+  /// What the timer does: macOS tells of neither.
+  func lookAgain() {
     state.withLock { state in
-      if system.inputMonitoring != state.inputMonitoring { look(&state) }
+      if state.isStuck || system.inputMonitoring != state.inputMonitoring { look(&state) }
     }
   }
 
   private func setTimer(_ state: inout State) {
-    let isNeeded = state.isOn && state.wishes.values.joined().contains { $0.from.isRestricted }
+    let isNeeded =
+      state.isStuck
+      || state.isOn && state.wishes.values.joined().contains { $0.from.isRestricted }
     guard isNeeded != (state.timer != nil) else { return }
     state.timer?.cancel()
     state.timer = nil
     guard isNeeded else { return }
     let timer = DispatchSource.makeTimerSource(queue: queue)
-    timer.setEventHandler { [weak self] in self?.checkInputMonitoring() }
+    timer.setEventHandler { [weak self] in self?.lookAgain() }
     let pause = DispatchTimeInterval.seconds(Self.asksEverySeconds)
     timer.schedule(deadline: .now() + pause, repeating: pause, leeway: .seconds(1))
     timer.activate()
@@ -138,6 +158,9 @@ extension KeyTables {
     }
   }
 
+  /// For tests: whether the timer runs.
+  var looksAgain: Bool { state.withLock { $0.timer != nil } }
+
   /// Returns when everything that the page asked for so far is done.
   func settle() { queue.sync {} }
 }
@@ -151,6 +174,11 @@ extension KeyTables {
     var status = KeyboardStatus()
     status.isListed = services != nil
     status.inputMonitoring = state.inputMonitoring ?? .notDecided
+    // No keyboard at all may also be a list that macOS could not make. While the
+    // part is on, one that comes is told of anyway.
+    state.isStuck =
+      !state.record.lines.isEmpty
+      && (services == nil || services?.isEmpty == true && !state.isOn)
     for service in services ?? [] {
       guard let id = KeyboardID.of(service) else { continue }
       status.add(id, named: service.name)
@@ -159,6 +187,7 @@ extension KeyTables {
         try bring(service, to: changes, &state)
       } catch {
         status.problems[id] = status.problems[id] ?? error
+        if state.record.lines[service.number] != nil { state.isStuck = true }
       }
       if isChangedByOthers(service, state) { status.changedByOthers.insert(id) }
     }
@@ -169,9 +198,18 @@ extension KeyTables {
         log("changed keys of \(id): \(problem.forLog)")
       }
     }
+    if status.isListed != state.status.isListed {
+      log("changed keys: macOS \(status.isListed ? "lists" : "does not list") the keyboards")
+    }
     if status != state.status { state.tellPage?(status) }
     state.status = status
-    state.tellModule?(status.problem(wanted: state.wishes))
+    setTimer(&state)
+    if state.isOn {
+      state.tellModule?(status.problem(wanted: state.wishes))
+    } else {
+      state.tellModule?(state.isStuck ? .keysAreNotBack : nil)
+      if !state.isStuck { state.tellModule = nil }
+    }
   }
 
   private func ask(_ state: inout State) {
@@ -226,6 +264,14 @@ extension KeyTables {
       } catch { throw .cannotNote(error.localizedDescription) }
     }
     for table in tables where !service.set(table) { throw .refused }
+    if let new = tables.last {
+      // The note stays as long as one of our old lines does.
+      let gone = Set(before.map(\.line)).subtracting(ours.map(\.line)).subtracting(new)
+      if !gone.isEmpty {
+        guard let now = service.table(), gone.isDisjoint(with: now) else { throw .refused }
+      }
+    }
+    takeCareOfCapsLock(of: service, changes, isNew: !tables.isEmpty, &state)
     if hasRestricted { state.sureOf.insert(service.number) }
     do {
       try state.record.put(ours, for: service.number)
@@ -233,6 +279,19 @@ extension KeyTables {
       // Too much stands there, which does no harm.
       log("changed keys: cannot tidy the note: \(error.localizedDescription)")
     }
+  }
+
+  /// On at the moment when it becomes another key, it would stay on, and no key
+  /// could switch it off.
+  private func takeCareOfCapsLock(
+    of service: any KeyboardService, _ changes: [KeyChange], isNew: Bool, _ state: inout State
+  ) {
+    guard changes.contains(where: { $0.from.name == "caps_lock" && $0.to != $0.from }) else {
+      state.withoutCapsLock.remove(service.number)
+      return
+    }
+    let isFirst = state.withoutCapsLock.insert(service.number).inserted
+    if isFirst, isNew { service.switchCapsLockOff() }
   }
 
   private func isChangedByOthers(_ service: any KeyboardService, _ state: State) -> Bool {

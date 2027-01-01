@@ -119,12 +119,13 @@ Each module brings its own page and its own section of the file. The app puts th
 
 ## Off means off
 
-A module that is off holds no device and no timer, and there is no core either. While nobody touches the trackpad, almost nothing runs: macOS calls the app when a finger arrives. The scroll gate is only there while a module that is on needs it.
+A module that is off holds no device and no timer, and there is no core either. The one exception is a changed key that macOS has not given back: the app keeps trying. While nobody touches the trackpad, almost nothing runs: macOS calls the app when a finger arrives. The scroll gate is only there while a module that is on needs it.
 
 Some things the app has to look up again and again, because macOS does not tell:
 - every 3 to 4 seconds, whether it has the permission. **An open gate without the permission could hold up all scrolling,** so this never stops;
 - every 5 seconds, while a module is on but cannot start, whether it can now;
 - every 5 seconds, while the Mouse module is on, whether "Natural scrolling" was changed;
 - every 5 seconds, while a changed key needs Input Monitoring, whether that was granted or taken back;
-- every 2 seconds, while the page "Keyboard" is shown, which keyboards there are;
+- every 5 seconds, while macOS has not given changed keys back, whether it does now;
+- every 2 seconds, while the settings window is open at the page "Keyboard", which keyboards there are;
 - every 5 seconds, while the scroll gate is open, whether macOS has taken it away.

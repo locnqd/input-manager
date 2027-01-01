@@ -196,10 +196,78 @@ struct KeyTableTests {
     bench.system.refuseTables(true)
     bench.wish([office: swap])
     #expect(bench.trouble == "Office: macOS refused the changes")
+    // A name such as "Anna's Keyboard" is nobody else's business.
+    #expect(!bench.log.contains { $0.contains("Office") })
+    #expect(bench.log.contains("keyboard: a part does not work"))
     bench.system.refuseTables(false)
     await bench.host.setModule("keyboard", isOn: true)
     bench.settle()
     #expect(bench.trouble == nil && bench.counts(keyboard) == swapped)
+  }
+
+  enum Failure: CaseIterable { case refusal, emptyPromise, noAnswer, emptyList }
+
+  /// The note stays as long as the lines do.
+  @Test(arguments: Failure.allCases)
+  func whatMacOSDoesNotGiveBackIsTriedAgain(failure: Failure) async {
+    let bench = await KeyBench()
+    let keyboard = bench.system.plugIn(KeyBench.office)
+    let note = bench.testFolder.url.appending(path: "changed-keys.json").path
+    func fail(_ fails: Bool) {
+      switch failure {
+      case .refusal: bench.system.refuseTables(fails)
+      case .emptyPromise: bench.system.forgetTables(fails)
+      case .noAnswer: bench.system.beSilent(fails)
+      case .emptyList: bench.system.listNothing(fails)
+      }
+    }
+    bench.wish([office: swap])
+    fail(true)
+    bench.wish([office: swap], isOn: false)
+    #expect(bench.trouble == "macOS has not given the changed keys back yet")
+    #expect(bench.tables.looksAgain && FileManager.default.fileExists(atPath: note))
+    #expect(bench.counts(keyboard) == swapped)
+    bench.tables.lookAgain()
+    bench.settle()
+    #expect(bench.trouble != nil)
+
+    fail(false)
+    bench.tables.lookAgain()
+    bench.settle()
+    #expect(bench.trouble == nil && bench.counts(keyboard).isEmpty)
+    #expect(!bench.tables.looksAgain && !FileManager.default.fileExists(atPath: note))
+  }
+
+  @Test func onQuittingItIsTriedAgainAtOnce() async {
+    let bench = await KeyBench()
+    let keyboard = bench.system.plugIn(KeyBench.office)
+    bench.wish([office: swap])
+    bench.system.refuseTables(times: 1)
+    bench.host.shutDown()
+    #expect(bench.counts(keyboard).isEmpty)
+  }
+
+  /// It would stay on, and no key could switch it off.
+  @Test func capsLockGoesOffWhenItBecomesAnotherKey() async {
+    let bench = await KeyBench()
+    let keyboard = bench.system.plugIn(KeyBench.office)
+    var isOn: Bool? { bench.system.keyboard(keyboard)?.isCapsLockOn }
+    bench.system.pressCapsLock(of: keyboard)
+    bench.wish([office: swap])
+    #expect(isOn == true, "none of our business")
+    bench.wish([office: ["caps_lock": "escape"]])
+    #expect(isOn == false)
+    // A field waits, and the user cancels at "Press Caps Lock once more".
+    bench.tables.setPaused(true)
+    bench.tables.settle()
+    bench.system.pressCapsLock(of: keyboard)
+    bench.tables.setPaused(false)
+    bench.tables.settle()
+    #expect(isOn == false)
+    // Another key may be Caps Lock now.
+    bench.system.pressCapsLock(of: keyboard)
+    bench.wish([office: ["caps_lock": "escape", "f1": "caps_lock"]])
+    #expect(isOn == true)
   }
 
   /// Else a crash would leave them for good.
@@ -280,18 +348,29 @@ struct InputMonitoringTests {
     #expect(bench.system.timesAsked == 0, "only the user's click asks")
   }
 
+  @Test func aSwapCountsAsAWholeOrNotAtAll() async {
+    let bench = await KeyBench()
+    let keyboard = bench.system.plugIn(KeyBench.office)
+    bench.wish([office: ["escape": "grave", "grave": "escape", "f1": "f2"]])
+    #expect(bench.counts(keyboard) == [Key.line("f1", "f2")])
+    bench.system.allow(.allowed)
+    bench.tables.lookAgain()
+    bench.settle()
+    #expect(bench.counts(keyboard).count == 3)
+  }
+
   @Test func grantedLaterAndTakenBackAgain() async {
     let bench = await KeyBench()
     let keyboard = bench.system.plugIn(KeyBench.office)
     bench.wish([office: Self.both])
     bench.system.allow(.allowed)
-    bench.tables.checkInputMonitoring()
+    bench.tables.lookAgain()
     bench.settle()
     #expect(bench.counts(keyboard) == [free, letter])
     #expect(bench.trouble == nil)
 
     bench.system.allow(.refused)
-    bench.tables.checkInputMonitoring()
+    bench.tables.lookAgain()
     bench.settle()
     #expect(bench.counts(keyboard) == [free])
     #expect(bench.trouble == "1 key needs Input Monitoring")

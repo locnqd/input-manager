@@ -35,6 +35,10 @@ public protocol ModuleEntry {
 
   /// What is on its page, below the switch.
   func page(_ section: Binding<SettingsSection>) -> AnyView
+  /// Runs while its page is shown. It is cancelled when the user goes to another
+  /// page or closes the window, so what the page began can end here. No view of
+  /// the page has to be there for that.
+  func whilePageIsShown() async
 }
 
 extension ModuleEntry {
@@ -45,4 +49,5 @@ extension ModuleEntry {
   }
   public func add(_: SettingsSection, to _: inout GestureChoices) {}
   public func unusable(in _: SettingsSection) -> [String] { [] }
+  public func whilePageIsShown() async {}
 }

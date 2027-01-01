@@ -3,7 +3,9 @@ import InputCore
 import SettingsStorage
 import SwiftUI
 
-/// A group of lines for each keyboard: "this key becomes that key".
+/// A group of lines for each keyboard: "this key becomes that key". What has to
+/// end with the page is not here but in `KeyboardPageState.whilePageIsShown`: a
+/// part of a page may have no view, or scroll away.
 struct KeyboardPage: View {
   @Binding var section: SettingsSection
   let state: KeyboardPageState
@@ -29,25 +31,8 @@ struct KeyboardPage: View {
         keyboard: keyboard, changes: settings.keyboards[keyboard.id]?.changes ?? [],
         state: state, section: $section)
     }
-    // Hangs on a part that is always there.
-    Section {
-    } footer: {
-      if keyboards.isEmpty { Text("No keyboard is connected.") }
-    }
-    .task {
-      // Only while the page is shown. macOS does not tell of everything.
-      while !Task.isCancelled {
-        state.lookSoon()
-        try? await Task.sleep(for: .seconds(2))
-      }
-    }
-    .onDisappear { state.stopWaiting() }
-    .onReceive(
-      NotificationCenter.default.publisher(for: NSWindow.didResignKeyNotification)
-    ) { _ in state.stopWaiting() }
-    .alert(question, isPresented: isAsking) {
-      Button("Replace") { state.answer(replace: true, in: &section) }
-      Button("Cancel", role: .cancel) { state.answer(replace: false, in: &section) }
+    if keyboards.isEmpty, state.status.isListed {
+      Section { Text("No keyboard is connected.").foregroundStyle(.secondary) }
     }
   }
 
@@ -59,21 +44,6 @@ struct KeyboardPage: View {
       + saved.sorted { $0.key < $1.key }.map {
         KeyboardStatus.Keyboard(id: $0.key, name: $0.value.name ?? "Keyboard \($0.key)")
       }
-  }
-
-  private var isAsking: Binding<Bool> {
-    Binding {
-      state.question != nil
-    } set: {
-      if !$0 { state.answer(replace: false, in: &section) }
-    }
-  }
-
-  private var question: String {
-    guard let change = state.question?.change else { return "" }
-    return """
-      \(change.from.title) already becomes \(change.to.title) on this keyboard. Replace that?
-      """
   }
 }
 
@@ -122,8 +92,30 @@ private struct KeyboardSection: View {
         Text(hint).font(.callout).foregroundStyle(.secondary)
       } else if let from, from.isRestricted, state.status.inputMonitoring != .allowed {
         Caution("Waits for Input Monitoring.")
+      } else if let from, state.waiting(in: changes).contains(from) {
+        Caution("Waits too, as it swaps places with a key that needs Input Monitoring.")
       }
     }
+    // At the line that the user has just clicked, so it is in view.
+    .alert(question, isPresented: isAsking(about: line), presenting: state.question) { question in
+      Button("Replace") { state.replace(question, in: &section) }
+      Button("Cancel", role: .cancel) { state.leaveAsItIs() }
+    }
+  }
+
+  private func isAsking(about line: Key?) -> Binding<Bool> {
+    Binding {
+      state.question.map { $0.keyboard.id == keyboard.id && $0.line == line } ?? false
+    } set: {
+      if !$0 { state.leaveAsItIs() }
+    }
+  }
+
+  private var question: String {
+    guard let change = state.question?.change else { return "" }
+    return """
+      \(change.from.title) already becomes \(change.to.title) on this keyboard. Replace that?
+      """
   }
 
   private var hint: String {
@@ -154,21 +146,27 @@ private struct KeyboardSection: View {
   }
 
   private func record(_ field: KeyboardPageState.Field) {
-    state.wait(for: field)
-    state.listen { key, field in state.choose(key, for: field, of: keyboard, in: &section) }
+    state.wait(for: field) { key, field in
+      state.choose(key, for: field, of: keyboard, in: &section)
+    }
   }
 
   @ViewBuilder private var notes: some View {
-    let lost = Key.lost(by: changes)
-    if !lost.isEmpty {
-      let names = lost.map { $0.name == "left_command" ? "Command ⌘" : $0.title }
-        .formatted(.list(type: .or).locale(Locale(identifier: "en")))
-      Caution("With these changes, no key of this keyboard gives \(names).")
+    let lost = state.lost(by: changes)
+    if !lost.atLast.isEmpty {
+      Caution("With these changes, no key of this keyboard gives \(names(lost.atLast)).")
+    }
+    if !lost.untilAllowed.isEmpty {
+      Caution(
+        """
+        Until you allow Input Monitoring, no key of this keyboard gives \
+        \(names(lost.untilAllowed)).
+        """)
     }
     if state.changesNothing == keyboard.id {
       Caution("That key would become itself, so nothing was changed.")
     }
-    if let problem = state.status.problems[keyboard.id], !changes.isEmpty {
+    if let problem = state.status.problems[keyboard.id] {
       Caution(problem.explanation)
     }
     if state.status.changedByOthers.contains(keyboard.id) {
@@ -181,6 +179,11 @@ private struct KeyboardSection: View {
       .font(.callout)
       .foregroundStyle(.secondary)
     }
+  }
+
+  private func names(_ keys: [Key]) -> String {
+    keys.map { $0.name == "left_command" ? "Command ⌘" : $0.title }
+      .formatted(.list(type: .or).locale(Locale(identifier: "en")))
   }
 }
 

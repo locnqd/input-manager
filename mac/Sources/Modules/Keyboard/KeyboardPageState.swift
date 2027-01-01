@@ -47,16 +47,44 @@ final class KeyboardPageState {
   private(set) var mayNeedRestart = false
 
   @ObservationIgnored private let tables: KeyTables
+  /// It may be shown again before the last time is over.
+  @ObservationIgnored private var timesShown = 0
+  var isShown: Bool { timesShown > 0 }
+  /// Another one in tests, where windows come and go beside this page.
+  @ObservationIgnored var center = NotificationCenter.default
   @ObservationIgnored private var monitor: Any?
+  @ObservationIgnored private var observers: [any NSObjectProtocol] = []
 
   init(tables: KeyTables) {
     self.tables = tables
     tables.tellPage { [weak self] status in
-      Task { @MainActor in self?.status = status }
+      Task { @MainActor in self?.take(status) }
     }
   }
 
-  func lookSoon() { tables.lookSoon() }
+  private func take(_ new: KeyboardStatus) {
+    func isHere(_ id: String, in status: KeyboardStatus) -> Bool {
+      status.connected.contains { $0.id == id }
+    }
+    if let id = field?.keyboard, isHere(id, in: status), !isHere(id, in: new) { stopWaiting() }
+    status = new
+  }
+
+  /// Runs until the page goes, and ends with it whatever the page began: a field
+  /// waits for a key only meanwhile. macOS does not tell of everything, so it also
+  /// looks for keyboards.
+  func whilePageIsShown() async {
+    timesShown += 1
+    defer {
+      timesShown -= 1
+      stopWaiting()
+      question = nil
+    }
+    while !Task.isCancelled {
+      tables.lookSoon()
+      try? await Task.sleep(for: .seconds(2))
+    }
+  }
 
   // MARK: The lines
 
@@ -96,10 +124,10 @@ final class KeyboardPageState {
     put(draft, in: field.line, of: keyboard, in: &section)
   }
 
-  func answer(replace: Bool, in section: inout SettingsSection) {
-    guard let question else { return }
+  func leaveAsItIs() { question = nil }
+
+  func replace(_ question: Question, in section: inout SettingsSection) {
     self.question = nil
-    guard replace else { return }
     let changes = KeyboardSettings(section).keyboards[question.keyboard.id]?.changes ?? []
     let to =
       question.line.map { line in changes.first { $0.from == line }?.to }
@@ -122,14 +150,36 @@ final class KeyboardPageState {
 
   // MARK: Waiting for a key
 
+  /// Any of these ends the wait, whoever posts it.
+  private static let ends = [
+    NSWindow.didResignKeyNotification, NSWindow.willCloseNotification,
+    NSWindow.didMiniaturizeNotification, NSApplication.didResignActiveNotification,
+  ]
+  /// A key that is pressed now in a window of this app goes to the field.
+  var isListening: Bool { monitor != nil }
+
   /// Meanwhile all keys do what they did, or the field would read what they have
-  /// become.
-  func wait(for field: Field) {
+  /// become. Only what is pressed in the windows of this app counts, and it does
+  /// nothing else there.
+  func wait(for field: Field, _ chosen: @escaping (Key, Field) -> Void) {
     stopWaiting()
+    guard isShown else { return }
     self.field = field
     capture = KeyCapture()
     tables.setPaused(true) { [weak self] in
       Task { @MainActor in if self?.field == field { self?.isPaused = true } }
+    }
+    observers = Self.ends.map { name in
+      center.addObserver(forName: name, object: nil, queue: nil) {
+        [weak self] _ in MainActor.assumeIsolated { self?.stopWaiting() }
+      }
+    }
+    monitor = NSEvent.addLocalMonitorForEvents(matching: KeyCapture.Press.events) { event in
+      guard let press = KeyCapture.Press(event) else {
+        return event.type == .keyDown ? nil : event
+      }
+      if let (key, field) = self.take(press) { chosen(key, field) }
+      return nil
     }
   }
 
@@ -143,21 +193,12 @@ final class KeyboardPageState {
   func stopWaiting() {
     if let monitor { NSEvent.removeMonitor(monitor) }
     monitor = nil
+    for observer in observers { center.removeObserver(observer) }
+    observers = []
     guard field != nil else { return }
     field = nil
     isPaused = false
     tables.setPaused(false)
-  }
-
-  /// Only what is pressed in the windows of this app. It does nothing else there.
-  func listen(_ chosen: @escaping (Key, Field) -> Void) {
-    monitor = NSEvent.addLocalMonitorForEvents(matching: KeyCapture.Press.events) { event in
-      guard let press = KeyCapture.Press(event) else {
-        return event.type == .keyDown ? nil : event
-      }
-      if let (key, field) = self.take(press) { chosen(key, field) }
-      return nil
-    }
   }
 
   // MARK: The permission
@@ -165,7 +206,28 @@ final class KeyboardPageState {
   /// Changes that wait for Input Monitoring, also one that is being made.
   func waiting(in settings: KeyboardSettings) -> [Key] {
     guard status.inputMonitoring != .allowed else { return [] }
-    return restricted(in: settings)
+    let keys = settings.changes.values.flatMap(waiting(in:)) + restricted(in: settings)
+    return Set(keys).sorted()
+  }
+
+  /// `changes` are all of one keyboard.
+  func waiting(in changes: [KeyChange]) -> [Key] {
+    status.inputMonitoring == .allowed ? [] : KeyChange.waiting(in: changes).map(\.from)
+  }
+
+  /// The important keys that nothing on the keyboard gives.
+  struct Lost: Equatable {
+    /// Once all changes count.
+    var atLast: [Key]
+    /// And those that come back with the changes that wait.
+    var untilAllowed: [Key]
+  }
+
+  func lost(by changes: [KeyChange]) -> Lost {
+    let waiting = waiting(in: changes)
+    let atLast = Key.lost(by: changes)
+    let now = Key.lost(by: changes.filter { !waiting.contains($0.from) })
+    return Lost(atLast: atLast, untilAllowed: now.filter { !atLast.contains($0) })
   }
 
   func restricted(in settings: KeyboardSettings) -> [Key] {

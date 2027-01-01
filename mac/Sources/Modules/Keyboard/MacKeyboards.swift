@@ -94,6 +94,11 @@ private struct MacKeyboardService: KeyboardService {
     return IOHIDServiceClientSetProperty(
       service, kIOHIDUserKeyUsageMapKey as CFString, lines as CFArray)
   }
+
+  func switchCapsLockOff() {
+    _ = IOHIDServiceClientSetProperty(
+      service, kIOHIDServiceCapsLockStateKey as CFString, kCFBooleanFalse)
+  }
 }
 
 /// Tells when an input device comes or goes. Nothing is opened for that.

@@ -33,6 +33,7 @@ public protocol KeyboardService {
   /// Whether macOS took it. It says yes too when it then leaves out a table
   /// with restricted keys.
   func set(_ table: [KeyLine]) -> Bool
+  func switchCapsLockOff()
 }
 
 /// What settings call a keyboard: "built_in", or the numbers of its maker and

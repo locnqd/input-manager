@@ -69,6 +69,10 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     case .openSettings:
       icon?.closePanel()
       window.open()
+    case .openPage(let page):
+      icon?.closePanel()
+      window.place.page = page
+      window.open()
     case .showSettingsFile:
       NSWorkspace.shared.activateFileViewerSelecting([file.url])
     case .allowClipboard:

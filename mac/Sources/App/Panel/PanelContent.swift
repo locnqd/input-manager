@@ -17,6 +17,8 @@ enum PanelCommand: Equatable {
   case showSettingsFile
   case hideStartNews
   case openSettings
+  /// The settings window, at the page of this module.
+  case openPage(String)
   case quit
 }
 
@@ -38,6 +40,8 @@ struct PanelContent: Equatable {
     /// In plain words, such as "Running".
     var state: String
     var hasProblem = false
+    /// What can be done about it.
+    var button: Notice.Button?
   }
 
   struct Notice: Equatable, Identifiable {
@@ -98,7 +102,12 @@ extension PanelContent.Module {
   ) {
     self.init(
       id: module.id, title: module.title, symbol: symbol, isOn: module.isOn, state: "Running")
-    if !module.isOn {
+    let runs = module.isOn && isEnabled && hasPermission
+    if !runs, let trouble = module.trouble {
+      // It tries again by itself.
+      state = trouble.message
+      hasProblem = true
+    } else if !module.isOn {
       state = "Off"
     } else if !isEnabled {
       state = "Off, because Input Manager is off"
@@ -107,6 +116,10 @@ extension PanelContent.Module {
     } else if let problem = module.problem ?? (isAsleep ? nil : module.trouble) {
       state = problem.message
       hasProblem = true
+      button =
+        problem.isSolvedOnPage
+        ? .init("Open Settings…", .openPage(module.id))
+        : .init("Try Again", .tryModuleAgain(module.id))
     } else if isAsleep {
       state = "Paused while the Mac sleeps"
     } else if isScrollingLeft, module.changesScrolling {

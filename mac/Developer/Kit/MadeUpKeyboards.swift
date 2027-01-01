@@ -14,6 +14,7 @@ public final class MadeUpKeyboards: KeyboardSystem {
     public var table: [KeyLine]? = []
     /// What the keys really do.
     public fileprivate(set) var counts: [KeyLine] = []
+    public var isCapsLockOn = false
 
     public init(
       _ name: String?, vendor: Int? = nil, product: Int? = nil, isBuiltIn: Bool = false
@@ -30,8 +31,10 @@ public final class MadeUpKeyboards: KeyboardSystem {
     var isReallyAllowed = false
     var answerWhenAsked = InputMonitoring.allowed
     var timesAsked = 0
-    var refuses = false
+    var timesToRefuse = 0
+    var forgets = false
     var isSilent = false
+    var listsNothing = false
     var tablesSet = 0
     var changed: (@Sendable () -> Void)?
   }
@@ -85,9 +88,17 @@ public final class MadeUpKeyboards: KeyboardSystem {
   public var timesAsked: Int { state.withLock { $0.timesAsked } }
   public var tablesSet: Int { state.withLock { $0.tablesSet } }
   public var isWatched: Bool { state.withLock { $0.changed != nil } }
-  public func refuseTables(_ refuses: Bool) { state.withLock { $0.refuses = refuses } }
+  public func refuseTables(_ refuses: Bool) { refuseTables(times: refuses ? .max : 0) }
+  public func refuseTables(times: Int) { state.withLock { $0.timesToRefuse = times } }
+  /// It says yes to a table, and nothing happens.
+  public func forgetTables(_ forgets: Bool) { state.withLock { $0.forgets = forgets } }
+  public func pressCapsLock(of number: UInt64) {
+    state.withLock { $0.keyboards[number]?.isCapsLockOn.toggle() }
+  }
   /// It does not say which keyboards there are.
   public func beSilent(_ isSilent: Bool) { state.withLock { $0.isSilent = isSilent } }
+  /// The list comes, but it is empty.
+  public func listNothing(_ nothing: Bool) { state.withLock { $0.listsNothing = nothing } }
 
   // MARK: As the module sees it
 
@@ -101,15 +112,20 @@ public final class MadeUpKeyboards: KeyboardSystem {
     var name: String? { keyboard.name }
     func table() -> [KeyLine]? { system.keyboard(number)?.table }
     func set(_ table: [KeyLine]) -> Bool { system.set(table, of: number) }
+    func switchCapsLockOff() {
+      system.state.withLock { $0.keyboards[number]?.isCapsLockOn = false }
+    }
   }
 
   public func services() -> [any KeyboardService]? {
     state.withLock { state in
       state.isSilent
         ? nil
-        : state.keyboards.sorted { $0.key < $1.key }.map {
-          Service(number: $0.key, keyboard: $0.value, system: self)
-        }
+        : state.listsNothing
+          ? []
+          : state.keyboards.sorted { $0.key < $1.key }.map {
+            Service(number: $0.key, keyboard: $0.value, system: self)
+          }
     }
   }
 
@@ -117,8 +133,13 @@ public final class MadeUpKeyboards: KeyboardSystem {
   /// without the permission the keys go on as before.
   private func set(_ table: [KeyLine], of number: UInt64) -> Bool {
     state.withLock { state in
-      guard !state.refuses, state.keyboards[number] != nil else { return false }
+      guard state.keyboards[number] != nil else { return false }
+      guard state.timesToRefuse == 0 else {
+        state.timesToRefuse -= 1
+        return false
+      }
       state.tablesSet += 1
+      guard !state.forgets else { return true }
       state.keyboards[number]?.table = table
       let isRestricted = table.contains { line in
         Key.all.contains { $0.isRestricted && $0.isMeant(by: line.from) }

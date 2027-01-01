@@ -105,7 +105,7 @@ In `keys`, the key before the colon becomes the one after it. Each key can stand
 
 Those with a star need [Input Monitoring](../how-to/change-keys.md#letters-digits-and-the-number-pad-need-a-permission) to be changed. To become one of them needs nothing. Signs are named after their place on a US keyboard.
 
-`changed-keys.json`, in the same folder, is no setting: the app notes there what it has changed, to take it back after a crash. It goes away with the changes.
+`changed-keys.json`, in the same folder, is no setting: the app notes there what it has changed, to take it back after a crash. It can stay there after you unplug a keyboard, which does no harm.
 
 ### `trackpad`: gestures
 `trackpad.on` switches all of them, and is `true` at first.

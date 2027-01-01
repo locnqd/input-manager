@@ -13,7 +13,8 @@ Input Manager is meant to run for weeks without you looking after it. This page 
 | A trackpad comes, goes or is replaced | It opens the trackpads that are there, a few seconds later at the most. After ten changes within a minute, it takes up to a minute |
 | There is no trackpad | It waits for one. The panel says "No trackpad found" |
 | Another user takes over the Mac | It closes everything until you are back, and changed keys do what they did |
-| A keyboard with changed keys is plugged in again | Its changes are back within a few seconds |
+| A keyboard with changed keys is plugged in again | Its changes should be back within a few seconds. Not tried on a real keyboard yet |
+| macOS does not give changed keys back when you switch them off | It tries again every few seconds while it runs, and the panel says so |
 | The app ends without giving changed keys back | It takes them back at its next start. [Without the app](../how-to/change-keys.md#when-a-key-is-stuck) |
 | You take the permission away | It notices within a few seconds, and stops all gestures |
 | You give the permission back | It goes on within a few seconds |

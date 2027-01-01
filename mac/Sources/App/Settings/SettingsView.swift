@@ -45,6 +45,9 @@ struct SettingsPage: View {
     }
     .formStyle(.grouped)
     .navigationTitle(title)
+    .task(id: place.page) {
+      await model.entries.first { $0.id == place.page }?.whilePageIsShown()
+    }
   }
 
   private var title: String {

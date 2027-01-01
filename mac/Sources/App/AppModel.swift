@@ -270,7 +270,8 @@ extension AppModel {
       logFileState(before: before)
     case .hideStartNews: startNews = nil
     case .openPrivacySettings: permission.openSettings()
-    case .allowClipboard, .showSettingsFile, .openSettings, .quit: obeyOutside(command)
+    case .allowClipboard, .showSettingsFile, .openSettings, .openPage, .quit:
+      obeyOutside(command)
     }
   }
 

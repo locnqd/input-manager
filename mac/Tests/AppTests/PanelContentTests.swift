@@ -50,6 +50,23 @@ struct PanelContentTests {
     let panel = PanelContent(isEnabled: true, hasPermission: true, modules: [module])
     #expect(panel.modules.map(\.state) == ["1 key waits"])
     #expect(panel.modules.allSatisfy(\.hasProblem) && panel.isActive)
+    #expect(panel.modules.map(\.button?.command) == [.tryModuleAgain("trackpad")])
+
+    // To start it again would change nothing.
+    module.trouble = ModuleProblem("1 key waits", isSolvedOnPage: true)
+    let other = PanelContent(isEnabled: true, hasPermission: true, modules: [module])
+    #expect(other.modules.map(\.button?.command) == [.openPage("trackpad")])
+  }
+
+  /// Else nobody would know why the keys are still changed.
+  @Test(arguments: [(false, true), (true, false)])
+  func whatAModuleCouldNotUndoIsSaidThoughItIsOff(isOn: Bool, isEnabled: Bool) {
+    var module = trackpad
+    module.isOn = isOn
+    module.trouble = ModuleProblem("Not all is undone")
+    let panel = PanelContent(isEnabled: isEnabled, hasPermission: true, modules: [module])
+    #expect(panel.modules.map(\.state) == ["Not all is undone"])
+    #expect(panel.modules.allSatisfy { $0.hasProblem && $0.button == nil })
   }
 
   /// Nothing is open then.

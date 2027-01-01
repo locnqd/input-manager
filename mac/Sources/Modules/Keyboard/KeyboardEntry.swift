@@ -41,6 +41,8 @@ public struct KeyboardEntry: ModuleEntry {
     KeyboardSettings.unusable(in: section)
   }
 
+  public func whilePageIsShown() async { await state.whilePageIsShown() }
+
   public func page(_ section: Binding<SettingsSection>) -> AnyView {
     AnyView(KeyboardPage(section: section, state: state))
   }

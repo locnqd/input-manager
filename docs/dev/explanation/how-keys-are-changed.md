@@ -27,6 +27,7 @@ Before macOS gets a table, the app writes down its own lines, and what stood the
 - **After a crash,** the next start reads the note and takes the old lines back.
 - **After a restart of the Mac,** the note counts for nothing: all tables are gone then, and the numbers of the keyboards begin anew. The note holds the id of that start of the Mac.
 - **If the note cannot be written,** nothing new is changed.
+- **If macOS does not take ours out,** the note stays. The app reads the table back to see that. It tries three times at once, as it may be about to quit, and then every 5 seconds while it runs. A list without any keyboard counts as a failure too.
 
 *Example:* Another program made Caps Lock do nothing. You let it become Escape. The note says "Caps Lock to Escape is ours, before it was nothing". When you quit, Caps Lock does nothing again.
 
@@ -38,6 +39,7 @@ Apple's source says that a table with one restricted key from an app without Inp
 
 - The app asks `IOHIDCheckAccess` first, and never trusts what it reads back.
 - Without the permission, restricted keys are left out of the table and named. The free ones count.
+- Keys that swap places, or take turns, wait together (`waits` in the core). Half a swap of Escape and `` ` `` would leave no key that gives Escape. A chain that does not lead back is not held back, so the page also warns of what is lost until the permission is there.
 - The answer can be old, such as right after the user took the permission back. So the free keys go first, in a table of their own, and then the whole one.
 - A table from an earlier run is handed over once more, as nobody knows whether it was left out.
 - If another program has a restricted line there, and we have no permission, nothing of ours goes in: any table of ours would lose that line, or be left out.
@@ -65,10 +67,29 @@ The log says at the start how it stands: `Input Monitoring: allowed`, `not allow
 
 The field must see what the key *is*, not what it has become. So `KeyTables` gives all keys back until the key is up again. Changes of other programs stay, and the page says so.
 
+The wait ends with the page, and not with a part of it: `KeyboardPageState.whilePageIsShown` runs while the page is there, and whatever ends it gives the changes back. So does another window, another app, closing, minimising, or a keyboard that goes away.
+
 macOS hands over some keys as something else, such as Mute, and some not at all. On European keyboards it swaps the numbers of two keys, which `KeyCodes.swift` undoes.
+
+## Keys that are down when the table changes
+
+This is read from `IOHIDKeyboardFilter.mm`, not tried.
+
+- **A held key does not repeat forever.** On a new table, macOS lets go of each held key that the old or the new one changes, and the repeat stops with it.
+- **A modifier can stay down.** When a held key swaps places, the release may be sent under the wrong name. Pressing and releasing that modifier helps. To repair it, the app would have to know which keys are held, and it reads none.
+- **Caps Lock can stay on** when it becomes another key. So the app switches it off on that keyboard, once, with `HIDCapsLockState`. macOS does the same for its own "Modifier Keys".
+
+What the user sets under "Modifier Keys" in System Settings is applied before our table.
+
+## What it costs
+
+The tables are read and written on the queue of the Host, which touches use too. One look takes about 11 ms with three keyboards, and 15 ms at most in 200 rounds on one Mac: 7 for the permission, 3 for the list, 1 for the tables. That happens at a start or stop, after a change of the settings, and a few times after a device comes or goes, never for a touch. Touches carry their own time, so a gesture is at most that much later. Writing a table is not measured.
+
+If macOS does not give keys back, a stop takes about 0.1 s longer.
 
 ## Limits
 
 - The module runs only while the app has its first permission, like all others, though changing keys would work without it.
 - A trial copy and the installed app see each other as "another program". Keep the part off in one of them.
+- **Two users who both run the app** share the tables, but each has notes of their own. When the Mac changes hands, one gives back while the other puts in, and either may take the other's lines for another program's. Nothing guards against that yet.
 - The tables count for all users of the Mac, says TN2450. That is why the app gives the keys back when another user comes.

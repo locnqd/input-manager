@@ -35,8 +35,14 @@ struct KeyboardStatus: Equatable, Sendable {
     let waiting = affected.flatMap { wanted[$0.id] ?? [] }.filter(\.from.isRestricted).count
     guard inputMonitoring != .allowed, waiting > 0 else { return nil }
     return ModuleProblem(
-      "\(waiting == 1 ? "1 key needs" : "\(waiting) keys need") Input Monitoring")
+      "\(waiting == 1 ? "1 key needs" : "\(waiting) keys need") Input Monitoring",
+      isSolvedOnPage: true)
   }
+}
+
+extension ModuleProblem {
+  /// After switching off.
+  static let keysAreNotBack = ModuleProblem("macOS has not given the changed keys back yet")
 }
 
 /// Why the changes of a keyboard do not count.
