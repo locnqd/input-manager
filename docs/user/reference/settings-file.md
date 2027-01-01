@@ -25,6 +25,7 @@ Everything you choose is in one file. This page lists what stands in it, for who
 | The file is damaged while the app runs | It is left alone, and the settings that you see in the window count. What you change in the window lasts until the file is in order, or until you click "Start a New File": then the damaged one gets a dated name |
 | The file is gone while the app runs | The settings stay. The next change writes the file again |
 | A newer app wrote it, or it cannot be read, or `settings.json` is a folder or a link that leads nowhere | It is left alone. At the start the defaults count. While the app runs, the settings that you see in the window go on. What you change lasts until you quit, unless you click "Start a New File": then the old one gets a dated name |
+| The file is read-only or locked | The app reads it, but does not replace it by itself, also if it is damaged. The panel says so at your first change, and what you change lasts until you quit |
 | It cannot be saved, such as on a full disk | The old file stays whole. The panel says so, and what you change lasts until you quit |
 
 **The panel names every entry that the app cannot use as it is,** such as `trackpad.taps.window_ms`: those of the wrong kind, beyond their limits, or with an unknown action, key or modifier. The file stays in use. Most entries of a page are written anew when you change something there, and then a wrong value is replaced. Right before, the app keeps a copy of the file under a dated name.

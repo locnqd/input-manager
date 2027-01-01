@@ -76,6 +76,7 @@ public struct SettingsFile: Sendable {
     }
     data.append(UInt8(ascii: "\n"))
 
+    try askWhetherReadOnly()
     let target = try target()
     let folder = target.deletingLastPathComponent()
     try ask(mkdirIfMissing(folder))
@@ -107,6 +108,14 @@ public struct SettingsFile: Sendable {
   public func keepAside(now: Date = Date()) throws(Problem) -> String {
     try giveDatedName(to: (try? target()) ?? url, now: now) {
       renamex_np($0, $1, UInt32(RENAME_EXCL)) == 0
+    }
+  }
+
+  /// Another file could take its place all the same, but whoever made it
+  /// read-only wants to keep it.
+  func askWhetherReadOnly() throws(Problem) {
+    if access(url.path, W_OK) != 0, errno == EACCES {
+      throw Problem(message: "“settings.json” is read-only")
     }
   }
 

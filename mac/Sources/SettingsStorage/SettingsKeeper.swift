@@ -47,10 +47,11 @@ public struct SettingsKeeper: Sendable {
       save()
     case .broken:
       do {
+        try file.askWhetherReadOnly()
         start = .afterBrokenFile(keptAs: try file.keepAside())
         save()
       } catch {
-        trouble = .cannotRead(error.message)
+        trouble = .cannotRead("It is damaged and cannot be put aside: \(error.message)")
       }
     case .newer:
       trouble = .newerFile

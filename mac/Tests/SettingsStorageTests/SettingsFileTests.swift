@@ -125,6 +125,39 @@ final class SettingsFileTests {
 
   // MARK: Saving
 
+  /// Another file could take its place, but whoever made it so wants to keep it.
+  @Test func aReadOnlyFileStaysAndChangesCountAnyway() throws {
+    try put(#"{"a": 5}"#)
+    chmod(file.url.path, 0o400)
+    var keeper = keeper()
+    #expect(keeper.trouble == nil)
+    for _ in 1...2 {
+      keeper.change(to: section("a", 1))
+      #expect(keeper.trouble == .cannotSave("“settings.json” is read-only"))
+      #expect(keeper.settings.number("a") == 1)
+      keeper.saveAnyway()
+    }
+    #expect(text == #"{"a": 5}"#)
+    #expect(names == ["settings.json"])
+    #expect(try mode(file.url) == 0o400)
+
+    chmod(file.url.path, 0o600)
+    keeper.saveAnyway()
+    #expect(keeper.trouble == nil)
+    #expect(self.keeper().settings.number("a") == 1)
+  }
+
+  @Test func aReadOnlyFileThatIsDamagedStaysToo() throws {
+    try put("{")
+    chmod(file.url.path, 0o400)
+    let keeper = keeper()
+    guard case .cannotRead = keeper.trouble else {
+      Issue.record("not left alone")
+      return
+    }
+    #expect(text == "{" && names == ["settings.json"])
+  }
+
   @Test func beforeSomethingUnusableIsWrittenOverTheFileIsCopied() throws {
     let old = #"{"a": "good", "b": {"c": "bad"}}"#
     try put(old)
