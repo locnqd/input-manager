@@ -74,7 +74,8 @@ struct StatusIconTests {
 
       icon.clicked()
       try await wait { icon.keys.reachThePanel }
-      #expect(try window(of: icon).frame == quiet, "both are at the same place")
+      let asked = try window(of: icon).frame
+      #expect(asked == quiet, "both are at the same place")
       icon.clicked()
       try await wait { !icon.panel.isShown }
       bench.model.shutDown()

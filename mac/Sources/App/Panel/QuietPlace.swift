@@ -28,16 +28,19 @@ final class QuietPlace {
   /// full menu bar it may never get one: then nothing is shown.
   func whenThere(_ show: @escaping () -> Void) {
     Task {
-      for _ in 1...100 where !isThere { try? await Task.sleep(for: .milliseconds(20)) }
-      if isThere { show() }
+      var last: NSRect?
+      for _ in 1...40 {
+        // It may have a size, but still be on its way.
+        if let place, place == last { return show() }
+        last = place
+        try? await Task.sleep(for: .milliseconds(50))
+      }
     }
   }
 
   func show(_ popover: NSPopover) {
     leave()
-    guard let place = icon.window?.convertToScreen(icon.convert(icon.bounds, to: nil)),
-      let view = window.contentView
-    else { return }
+    guard let place, let view = window.contentView else { return }
     window.setFrame(place, display: false)
     window.orderFrontRegardless()
     // macOS makes a popover the key window if it sees something to operate in it
@@ -58,5 +61,8 @@ final class QuietPlace {
     window.orderOut(nil)
   }
 
-  private var isThere: Bool { (icon.window?.frame.height ?? 0) > 0 }
+  private var place: NSRect? {
+    guard let there = icon.window, there.frame.height > 0 else { return nil }
+    return there.convertToScreen(icon.convert(icon.bounds, to: nil))
+  }
 }
