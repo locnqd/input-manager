@@ -184,8 +184,32 @@ final class SettingsFileTests {
     if isThere { chmod(file.url.path, 0) } else { unlink(file.url.path) }
     let earlier = folder.appending(path: "settings 2027-01-31 18.05.09.json")
     try Data("old".utf8).write(to: earlier)
-    #expect(!SettingsFile.copy(file.url.path, to: earlier.path))
+    #expect(!file.copy(file.url.path, to: earlier.path))
     #expect(try String(contentsOf: earlier, encoding: .utf8) == "old")
+  }
+
+  /// The new contents reach the disk, but the copy of the old ones does not.
+  @Test func anOldFileStaysUntilTheDiskHoldsItsCopy() throws {
+    let old = #"{"a": "bad"}"#
+    try put(old)
+    let folder = folder
+    file.makeSure = { file in
+      var (written, kept) = (stat(), stat())
+      fstat(file, &written)
+      let names = (try? FileManager.default.contentsOfDirectory(atPath: folder.path)) ?? []
+      let copy = names.first { $0.hasPrefix("settings ") }
+      guard let copy, stat(folder.appending(path: copy).path, &kept) == 0,
+        kept.st_ino == written.st_ino
+      else { return true }
+      errno = EIO
+      return false
+    }
+    var keeper = keeper()
+    let unusable = { (_: SettingsSection) in ["a"] }
+    keeper.change(unusable: unusable) { $0.set("a", to: 1.0) }
+    #expect(keeper.trouble == .cannotSave("Input/output error"))
+    #expect(names == ["settings.json"])
+    #expect(text == old)
   }
 
   @Test func aRuleAgainstDeletingLeavesNoCopies() throws {
