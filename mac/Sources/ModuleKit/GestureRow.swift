@@ -5,17 +5,13 @@ import SwiftUI
 /// What one gesture does.
 public struct GestureRow: View {
   private let gesture: InputCore.Gesture
-  private let caution: String?
   @Binding private var action: Action
   @Binding private var shortcut: Shortcut?
 
-  /// `caution` stands below the row, for a gesture that can act by mistake.
   public init(
-    _ gesture: InputCore.Gesture, action: Binding<Action>, shortcut: Binding<Shortcut?>,
-    caution: String? = nil
+    _ gesture: InputCore.Gesture, action: Binding<Action>, shortcut: Binding<Shortcut?>
   ) {
     self.gesture = gesture
-    self.caution = caution
     _action = action
     _shortcut = shortcut
   }
@@ -31,11 +27,6 @@ public struct GestureRow: View {
           Spacer()
           ShortcutRecorder(name: "Shortcut for: \(gesture.title)", shortcut: $shortcut)
         }
-      }
-      if let caution, action != .none {
-        Label(caution, systemImage: "exclamationmark.triangle")
-          .font(.callout)
-          .foregroundStyle(.secondary)
       }
     }
   }

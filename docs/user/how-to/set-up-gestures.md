@@ -28,7 +28,7 @@ Did you use MacGesture on this Mac? Then its settings are taken over at the firs
 | Swipe up with 4 fingers | New tab |
 | Swipe down with 4 fingers | Close tab |
 
-They work in every app, and the action goes to the app in front. "Close tab" is ⌘W, which closes a window in many apps. **A pinch with 4 fingers counts as a swipe down too,** so give that swipe another action if you pinch often.
+They work in every app, and the action goes to the app in front. "Close tab" is ⌘W, which closes a window in many apps. A swipe counts only if all fingers go the same way together, so pinching does nothing.
 
 macOS has its own swipes with 3 and 4 fingers. If both act, switch those of macOS off in System Settings, under Trackpad.
 

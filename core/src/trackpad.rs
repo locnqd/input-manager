@@ -18,10 +18,10 @@ mod verdict;
 use self::devices::Devices;
 use self::frame_check::FrameCheck;
 use self::scroll_gate::ScrollGate;
-use self::tap_sequence::{TapSequence, Taps};
+use self::tap_sequence::{Outcome, TapKind, TapSequence};
 use self::touch::{Moment, Touch, TouchTracker};
-use self::verdict::{Verdict, judge};
-use crate::{Action, Command, Frame, Gesture, ScrollBlock, Settings};
+use self::verdict::{Swipe, Verdict, judge};
+use crate::{Command, Frame, Gesture, ScrollBlock, Settings};
 
 /// A trackpad reports about every 8 ms while it is touched. After so long
 /// without a report it is gone, for example unplugged.
@@ -35,7 +35,7 @@ pub(crate) struct Trackpad {
     touch: TouchTracker,
     taps: TapSequence,
     /// A tap that counts as soon as the last finger is up.
-    tap_at_release: Option<u8>,
+    tap_at_release: Option<(u8, TapKind)>,
     scroll: ScrollGate,
     /// What the caller was last told to block, and until when.
     blocked: (ScrollBlock, f64),
@@ -60,9 +60,8 @@ impl Trackpad {
 
     /// Does what became due by itself up to `now`.
     pub(crate) fn time_passed(&mut self, now: f64, commands: &mut Vec<Command>) {
-        if let Some(taps) = self.taps.finish_if_due(now) {
-            self.run_taps(taps, commands);
-        }
+        let outcome = self.taps.finish_if_due(now);
+        self.run(outcome, commands);
         if self.silent_at.is_some_and(|at| now >= at) {
             self.forget_everything();
         }
@@ -83,10 +82,17 @@ impl Trackpad {
             Some(Moment::Ended(touch)) => self.touch_ended(now, &touch, commands),
             Some(Moment::Released) => {
                 self.check.count_good_touch();
-                let tap = self.tap_at_release.take();
-                if let Some(taps) = tap.and_then(|fingers| self.taps.add(now, fingers)) {
-                    self.run_taps(taps, commands);
+                if let Some((fingers, kind)) = self.tap_at_release.take() {
+                    let outcome = self.taps.add(now, fingers, kind);
+                    self.run(outcome, commands);
                 }
+            }
+            Some(Moment::Lost) => {
+                self.check.count_good_touch();
+                // It may have been the second tap. The first alone would do
+                // something else than the user wanted.
+                let outcome = self.taps.give_up();
+                self.run(outcome, commands);
             }
             None => {}
         }
@@ -106,7 +112,7 @@ impl Trackpad {
     pub(crate) fn forget_everything(&mut self) {
         self.devices.leave_current();
         self.touch.reset();
-        self.taps.cancel();
+        self.taps.forget();
         self.tap_at_release = None;
         self.scroll.reset();
         self.silent_at = None;
@@ -139,32 +145,51 @@ impl Trackpad {
 
     fn touch_ended(&mut self, now: f64, touch: &Touch, commands: &mut Vec<Command>) {
         let fingers = touch.fingers;
-        match judge(touch, &self.settings) {
-            Verdict::Swipe { direction, action } => {
-                self.taps.cancel();
-                run(Gesture::Swipe { fingers, direction }, action, commands);
+        let verdict = match judge(touch, &self.settings) {
+            Verdict::SlidingTap(alone) if !self.taps.takes_sliding() => {
+                alone.map_or(Verdict::Neither, Verdict::Swipe)
             }
-            Verdict::TapThatWaits => self.tap_at_release = Some(fingers),
+            verdict => verdict,
+        };
+        // What the touches before this one were, and what this one is.
+        let (before, this) = match verdict {
+            Verdict::Swipe(swipe) => (self.taps.give_up(), Some(Outcome::Swipe(swipe))),
             Verdict::TapAtOnce => {
-                self.taps.cancel();
-                self.run_taps(Taps { fingers, count: 1 }, commands);
+                let tap = Outcome::Taps { fingers, count: 1 };
+                (self.taps.give_up(), Some(tap))
             }
-            Verdict::Neither => {
-                if let Some(taps) = self.taps.resume(now) {
-                    self.run_taps(taps, commands);
-                }
+            Verdict::TapThatWaits => {
+                self.tap_at_release = Some((fingers, TapKind::AtRest));
+                (None, None)
             }
+            Verdict::SlidingTap(alone) => {
+                self.tap_at_release = Some((fingers, TapKind::Sliding(alone)));
+                (None, None)
+            }
+            Verdict::Neither => (self.taps.resume(now), None),
+        };
+        self.run(before, commands);
+        self.run(this, commands);
+    }
+
+    fn run(&self, outcome: Option<Outcome>, commands: &mut Vec<Command>) {
+        let (gesture, action) = match outcome {
+            Some(Outcome::Taps { fingers, count }) => {
+                let action = self.settings.taps.action(fingers, count);
+                (Gesture::Tap { fingers, count }, action)
+            }
+            Some(Outcome::Swipe(swipe)) => {
+                let Swipe {
+                    fingers,
+                    direction,
+                    action,
+                } = swipe;
+                (Gesture::Swipe { fingers, direction }, action)
+            }
+            None => return,
+        };
+        if action.is_set() {
+            commands.push(Command::RunAction { gesture, action });
         }
-    }
-
-    fn run_taps(&self, Taps { fingers, count }: Taps, commands: &mut Vec<Command>) {
-        let action = self.settings.taps.action(fingers, count);
-        run(Gesture::Tap { fingers, count }, action, commands);
-    }
-}
-
-fn run(gesture: Gesture, action: Action, commands: &mut Vec<Command>) {
-    if action.is_set() {
-        commands.push(Command::RunAction { gesture, action });
     }
 }

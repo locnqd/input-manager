@@ -59,7 +59,7 @@ Mission Control, Launchpad and Spotlight look the same in every app, so only the
 - An app that is never in front can be slowed down by macOS ("App Nap"), and its timers ring late then. Apple names no exception for apps in the menu bar. So while a gesture can come, Input Manager asks macOS not to do that. The Mac and its screen still go to sleep on their own.
 - What waits is also dropped when the app or a module is switched off, when you quit, and when the Mac goes to sleep. An action that has begun ends properly: keys are released, and the clipboard is given back.
 
-The one tap that may still act late is [quirk 4](../reference/quirks.md), which comes from the core and is kept on purpose.
+The core keeps the same rule: a tap that waited for a second one is dropped if its time was over more than a second ago.
 
 ## Searching for selected text
 
