@@ -2,7 +2,7 @@
 
 What Input Manager costs in time, processor and memory, beside MacGesture 4.5.3.
 
-Input Manager should come close to MacGesture 4.5.3, not beat it. It uses more processor time and memory, and its actions come no later.
+Input Manager should come close to MacGesture 4.5.3, not beat it. It needs more processor time for touches, and its actions come no later. Which one needs more memory was not measured in the same way for both.
 
 All of it was measured on 2027-01-01 on one Mac with an Apple chip and macOS 27.3. Other programs were open, so the numbers differ from run to run. Nobody measured with a hand on the trackpad.
 
@@ -27,7 +27,7 @@ The same three runs of the recording. 37 prompts led to one action in both apps,
 
 | | Input Manager | MacGesture 4.5.3 |
 |---|---|---|
-| A tap that waits for another one | 350 to 351 ms | About 373 ms |
+| A tap that waits for another one, in all but one case | 350 to 351 ms | About 373 ms |
 | A swipe, or a tap that waits for nothing | Less than 0.2 ms after the report that decides it | At that report |
 
 Over all 37, Input Manager was 0.2 ms later at most, and up to 23 ms earlier.
