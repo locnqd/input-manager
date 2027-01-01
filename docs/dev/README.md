@@ -19,5 +19,6 @@ One page does one of these jobs. Name it after what the reader looks for, in sma
 - [Compare recordings](how-to/compare-recordings.md): check a change against recorded touches
 - [Measure scrolling](how-to/measure-scrolling.md): check that scrolling does not wait for the app
 - [Make the pictures](how-to/make-pictures.md): draw the panel and the settings window anew for the README
+- [Start a trial copy](how-to/start-a-trial-copy.md): run the app beside the installed one, without the real trackpad and settings
 - [Run unattended](how-to/run-unattended.md): try the app with real keys and real scrolling, but made-up touches
 - [Release a new version](releasing.md)

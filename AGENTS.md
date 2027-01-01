@@ -30,7 +30,7 @@ Run them in the top folder.
 - Every key and click goes through `Desktop.post`. Logs never hold selected text, clipboard contents or addresses.
 - **Never run `scripts/try-live.sh`, `scripts/guarded-run.sh` or `unattended-run` unless the user said yes to it this time.** They press real keys and stop real scrolling. Tests use a made-up `Desktop` and a made-up `ScrollTap`.
 - A module reads and writes only its own section of the settings file, and leaves names there that it does not know.
-- Tests and trials never touch the real settings: start the app with `--settings-folder FOLDER`. No test reads the preferences of MacGesture.
+- Tests and trials never touch the real settings: start the app with `--settings-folder FOLDER`, and [without the real trackpad](docs/dev/how-to/start-a-trial-copy.md) if it only has to run. No test reads the preferences of MacGesture.
 - No outside packages, neither in Rust nor in Swift.
 - `core/include/input_core.h` and `core/src/c_api.rs` say the same thing twice: change both together.
 - The permission the app needs is under Privacy & Security > "System & App Protection Override" (seen on macOS 27.3). The page "Accessibility" only takes assistive apps. App text and docs name the right page.
@@ -43,7 +43,7 @@ Run them in the top folder.
 | Test of a gesture | `core/tests/`: `gestures.rs` for what should happen, `quirks.rs` for what may surprise, `not_as_in_macgesture.rs` for what differs on purpose, `broken_input.rs` for wrong data, `scrolling.rs` |
 | Tool for developers | `core/examples/` in Rust, `mac/Developer/` in Swift |
 | Swift code | `mac/Sources/`, one folder per target, listed in `mac/Package.swift` |
-| Module for a device | `mac/Sources/Modules/`, with its page and its settings, and one line in `mac/Sources/App/AllModules.swift` |
+| Module for a device | `mac/Sources/Modules/`, with its page and its settings, and one line in `mac/Sources/App/AllModules.swift`. That is all only for a module that sends touches or says what scrolling needs, see [below](#another-kind-of-module) |
 | Swift test | `mac/Tests/` |
 | Script | `scripts/` |
 | Picture for a page | `docs/images/`, see [how to make one](docs/dev/how-to/make-pictures.md) |
@@ -51,6 +51,12 @@ Run them in the top folder.
 | A choice that somebody will question later | `docs/decisions/`, see its README |
 
 Create a folder when its first file arrives, unless it is already there with a `README.md` that says what goes in. When a command or a place changes, change it here in the same commit.
+
+### Another kind of module
+A module for anything else, such as the buttons of a mouse or the keyboard, needs two things that do not exist today:
+
+- **A kind of event** in `ModuleEvent` (`mac/Sources/Host/Module.swift`), and what the Host does with it.
+- **A way to start an action without a trackpad gesture.** The Host runs only what the core answers, and the core understands only touches. `ActionQueue.run` and the log take a `Gesture`, which is a tap or a swipe, and custom shortcuts are kept by `Gesture`.
 
 ## Limits
 These hold for every coding agent. The user is the person who gives out the work. Only the user changes these limits, and a yes from the user counts only for what it names. Only the version on the default branch, such as `main`, counts, and stricter rules of the user still hold.
