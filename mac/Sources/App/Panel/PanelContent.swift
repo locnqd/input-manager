@@ -189,10 +189,9 @@ extension PanelContent.Notice {
     let list = names.formatted(.list(type: .and).locale(Locale(identifier: "en")))
     self.init(
       text: """
-        The settings file has something in it that Input Manager cannot use: \(list). A number \
-        beyond its limits counts as the nearest one allowed, an unknown action or key does \
-        nothing, and otherwise the default counts. Before one of these is replaced, a copy of \
-        the file is kept under a name with the date.
+        The settings file has entries that Input Manager cannot use: \(list). The default or \
+        the nearest number allowed counts instead, and an unknown action does nothing. Before \
+        the app replaces such an entry, it keeps a copy of the file.
         """,
       buttons: [Button("Show in Finder", .showSettingsFile)])
   }

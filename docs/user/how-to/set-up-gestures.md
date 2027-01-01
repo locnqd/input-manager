@@ -63,7 +63,7 @@ Click the icon first: the panel says what is wrong. A pale icon means that no ge
 | No trackpad found | Connect the trackpad. The app looks every 5 seconds |
 | Stopped after repeated faults, or another problem | Click "Try Again" |
 | Search needs to read the clipboard | Click "Allow Reading the Clipboard…". The search copies the selected text for a moment, and then puts back what was there |
-| The settings file has something in it that Input Manager cannot use | Click "Show in Finder" and put the entries named there in order, or choose anew in the window |
+| The settings file has entries that Input Manager cannot use | Click "Show in Finder" and put the entries named there in order, or choose anew in the window |
 | Your settings are not saved | Make room on the disk, or repair what it names, then click "Save Again" |
 | Running, and still nothing happens | On the page "App", choose an action and click "Run in 2 Seconds", then go to another app. If that works, the touch was not taken for the gesture: raise "Longest tap" or "Movement". If it does not, click "Restart" beside "Touch detection" |
 
