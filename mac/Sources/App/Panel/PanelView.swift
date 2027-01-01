@@ -85,6 +85,7 @@ private struct ModuleRow: View {
     .accessibilityRepresentation {
       Toggle(isOn: isOn) {
         Text(module.title)
+        Text(module.state)
       }
       .toggleStyle(.switch)
       .accessibilityLabel(module.title)

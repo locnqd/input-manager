@@ -6,7 +6,7 @@ macOS lets an app stand in the way of every scroll event of the Mac. Whatever th
 
 ```text
 fingers       ->  Trackpad module  ->  Host  ->  core  ->  Host
-                                                            |  "hold back everything until 1096"
+                                                            |  "hold back everything until 1080"
                                                             v
                                                      [ two numbers ]
                                                             ^  reads them, waits for nobody
@@ -46,7 +46,7 @@ The first three are settings of the core. **The 5000 ms change nothing in normal
 If only swipes with three fingers do something, four fingers hold back nothing while they are down, and the other way round.
 
 ## Why it always comes free again
-- **Each block carries its own end.** The gate compares it with the clock for each event. Nobody has to tell it that a block is over, so it also ends while the Host, the core or an action hangs. *Example:* The Host hangs in the middle of the swipe above, right after the report at 96. Scrolling is free at 1096.
+- **Each block carries its own end.** The gate compares it with the clock for each event. Nobody has to tell it that a block is over, so it also ends while the Host, the core or an action hangs. *Example:* The Host hangs in the middle of the swipe above, right after the report at 96. That one still waits, and the Host last took reports at 80. So scrolling is free at 1080.
 - **The end counts from the touch,** not from the moment the Host got to it. A Host that wakes up late holds back nothing for old touches.
 - **The app is killed:** macOS takes the gate away with it.
 - **macOS finds the gate too slow** and switches it off. Scrolling is free from then on. The app switches the gate on again and counts. The third time within a minute, or the sixth within 24 hours, it closes the gate for good, and the panel says so. "Try Again" opens it. The hours count only while the Mac is awake, and the count begins anew after sleep, because the gate is opened anew then.

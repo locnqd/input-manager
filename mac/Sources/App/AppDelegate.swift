@@ -49,7 +49,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         alertness.isNeeded = isActive
       }
     }
-    if model.hasStartNews { icon.openPanel() }
+    if model.hasStartNews { icon.openByItself() }
     systemWatch = SystemWatch(model: model, center: NSWorkspace.shared.notificationCenter)
   }
 
@@ -65,7 +65,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
   private func obey(_ command: PanelCommand) {
     switch command {
     case .openSettings:
-      icon?.makeWayForWindow()
+      icon?.closePanel()
       window.open()
     case .showSettingsFile:
       NSWorkspace.shared.activateFileViewerSelecting([file.url])

@@ -35,6 +35,24 @@ import Testing
       ])
   }
 
+  @Test func voiceOverReadsEveryState() async throws {
+    let states = [
+      "Running", "Off", "Off, because Input Manager is off", "Needs permission",
+      "No trackpad found", "Paused while the Mac sleeps", "Running, but cannot change scrolling",
+    ]
+    let panel = Panel(
+      showing: states.enumerated().map { number, state in
+        var module = Self.module("\(number)")
+        module.state = state
+        module.hasProblem = state == "No trackpad found"
+        return module
+      })
+    defer { panel.window.close() }
+    let parts = try await panel.parts()
+    #expect(parts.compactMap(\.text).filter(states.contains) == states)
+    #expect(parts.filter { $0.role == .checkBox }.compactMap(\.hint) == states)
+  }
+
   @Test func theKeysOfTheMenuRowsWork() async throws {
     let panel = Panel(showing: [Self.module("mouse")])
     defer { panel.window.close() }
@@ -111,6 +129,7 @@ import Testing
 
   var role: NSAccessibility.Role? { ask("accessibilityRole").map(NSAccessibility.Role.init) }
   var name: String { ask("accessibilityLabel") ?? "" }
+  var text: String? { role == .staticText ? ask("accessibilityValue") : nil }
   var hint: String? { ask("accessibilityHelp") }
   var children: [Part] {
     (ask("accessibilityChildren") as [NSObject]?)?.map(Part.init) ?? []

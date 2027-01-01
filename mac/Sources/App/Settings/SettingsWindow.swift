@@ -23,7 +23,8 @@ final class SettingsWindow: NSObject, NSWindowDelegate {
 
   func open() {
     model.lookAgain()
-    NSApplication.shared.activate()
+    // The user asked for the window. macOS may refuse the newer `activate()`.
+    NSApplication.shared.activate(ignoringOtherApps: true)
     bringBack().makeKeyAndOrderFront(nil)
   }
 
