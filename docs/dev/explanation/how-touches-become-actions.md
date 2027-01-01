@@ -26,7 +26,7 @@ Waiting ------------------------> Down ---------------------------> Over
 - **Down.** The core remembers when and where the fingers landed, how far they have moved, and the most fingers seen. One more finger starts this state again.
 - **Over.** The core judges the touch when the *first* finger lifts, because nobody lifts all fingers at the same moment. What the others still do is ignored.
 
-The verdict is usually one of three:
+The verdict is one of three:
 
 | Verdict | When, with the default settings |
 |---|---|
@@ -34,7 +34,7 @@ The verdict is usually one of three:
 | Tap | Longer than 20 ms, at most 120 ms, and moved less than 3 % |
 | Neither | Everything else, such as resting fingers or a pinch |
 
-With four fingers there is one more: a **sliding tap**, as quick as a tap but with fingers that slid. Next to another tap it makes a double tap. Alone it is a swipe, or nothing. [Where the app differs on purpose](../reference/quirks.md#where-the-app-differs-on-purpose) has the limits.
+A swipe wins over a tap, however short it is: see [quirk 2](../reference/quirks.md#2-a-tap-that-slides-can-close-a-tab).
 
 ## Why a tap sometimes waits
 

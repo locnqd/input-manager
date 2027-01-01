@@ -1,6 +1,6 @@
 //! Behaviour that may surprise, taken over from MacGesture 4.5.3 on purpose.
 //! `docs/dev/reference/quirks.md` explains each one under the same number.
-//! Numbers 1, 2, 4 and 13 are gone: see `not_as_in_macgesture.rs`.
+//! Numbers 1, 4 and 13 are gone: see `not_as_in_macgesture.rs`.
 
 mod support;
 
@@ -17,6 +17,56 @@ fn times(touches: &[(f64, Touch)]) -> Vec<(f64, String)> {
         .actions()
         .map(|(at, action)| (at - 1000.0, action))
         .collect()
+}
+
+/// As quick as a tap, but it goes 13 % of the trackpad.
+fn flick(x: f32, y: f32) -> Touch {
+    swipe(4, x, y, 104.0)
+}
+
+#[test]
+fn quirk_2_a_tap_that_slides_is_a_swipe() {
+    let sliding = flick(-0.04, -0.13);
+    // Alone, and as the second tap of two. It acts at the first lift.
+    let close = "swipe 4F down -> close_tab";
+    let alone = times(&[(0.0, sliding.clone())]);
+    assert_eq!(alone, [(112.0, close.into())]);
+    let second = times(&[(0.0, tap(4)), (180.0, sliding)]);
+    assert_eq!(second, [(292.0, close.into())]);
+}
+
+#[test]
+fn quirk_2_fingers_that_stay_after_a_flick_change_nothing() {
+    for left in [1, 2, 3] {
+        let staying = Touch {
+            lifting: vec![(0.0, left), (10_000.0, 0)],
+            ..flick(0.0, -0.13)
+        };
+        let did = times(&[(0.0, staying)]);
+        assert_eq!(
+            did,
+            [(112.0, "swipe 4F down -> close_tab".into())],
+            "{left}"
+        );
+    }
+}
+
+#[test]
+fn quirk_2_two_flicks_are_two_swipes() {
+    let (up, down) = (flick(0.0, 0.13), flick(0.0, -0.13));
+    let new = "swipe 4F up -> new_tab";
+    let close = "swipe 4F down -> close_tab";
+    for (first, second, did) in [
+        (&up, &up, [new, new]),
+        (&down, &down, [close, close]),
+        (&up, &down, [new, close]),
+        (&down, &up, [close, new]),
+    ] {
+        let times = times(&[(0.0, first.clone()), (180.0, second.clone())]);
+        assert_eq!(times, [(112.0, did[0].into()), (292.0, did[1].into())]);
+    }
+    let sideways = [(0.0, flick(0.13, 0.0)), (180.0, flick(0.13, 0.0))];
+    assert_eq!(times(&sideways), []);
 }
 
 #[test]
