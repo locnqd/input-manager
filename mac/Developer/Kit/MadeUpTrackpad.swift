@@ -26,7 +26,8 @@ public final class MadeUpTrackpad: TouchSource {
         for (index, point) in touch.points.enumerated() {
           let record = index * recordLength
           room.storeBytes(
-            of: Int32(truncatingIfNeeded: Int(touch.atMs)), toByteOffset: record, as: Int32.self)
+            of: Int32(truncatingIfNeeded: Int64(exactly: touch.atMs.rounded()) ?? 0),
+            toByteOffset: record, as: Int32.self)
           room.storeBytes(of: touch.atMs / 1000, toByteOffset: record + 8, as: Double.self)
           room.storeBytes(of: point.x, toByteOffset: record + 32, as: Float.self)
           room.storeBytes(of: point.y, toByteOffset: record + 36, as: Float.self)

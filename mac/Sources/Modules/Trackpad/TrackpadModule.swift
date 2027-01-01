@@ -12,19 +12,23 @@ public final class TrackpadModule: Module {
   private struct Device {
     var clock = TrackpadClock()
     var reader = ContactReader()
+    var check = ReportCheck()
     var wasTouched = false
   }
 
   private let source: any TouchSource
   private let clock: any HostClock
+  private let deviceWatch: any DeviceWatching
   /// A swipe may keep the page from scrolling.
   private var scrolling = ScrollNeeds.heldBack
   /// Only there while the module is on.
   private var send: (@Sendable (ModuleEvent) -> Void)?
 
   public init(
-    source: any TouchSource = MultitouchSource(), clock: any HostClock = SystemClock()
+    source: any TouchSource = MultitouchSource(), clock: any HostClock = SystemClock(),
+    deviceWatch: any DeviceWatching = DeviceWatch()
   ) {
+    self.deviceWatch = deviceWatch
     self.source = source
     self.clock = clock
   }
@@ -41,29 +45,39 @@ public final class TrackpadModule: Module {
     let devices = Devices()
     let clock = clock
     try source.start { raw in
-      let touch = devices.all.withLock { all in
+      let touches = devices.all.withLock { all in
         Self.read(raw, by: &all[raw.device, default: Device()], nowMs: clock.nowMs)
       }
-      send(.touch(touch))
+      for touch in touches { send(.touch(touch)) }
     }
+    deviceWatch.start { send(.devicesChanged) }
     self.send = send
     send(.scrolling(scrolling))
   }
 
   public func stop() {
     send = nil
+    deviceWatch.stop()
     source.stop()
   }
 
-  private static func read(_ raw: RawTouch, by device: inout Device, nowMs: Double) -> TouchReport {
+  private static func read(_ raw: RawTouch, by device: inout Device, nowMs: Double) -> [TouchReport]
+  {
+    let verdict = device.check.weigh(raw, isTouched: device.wasTouched, nowMs: nowMs)
+    if verdict == .tooMany { return [] }
     let startsTouch = raw.count > 0 && !device.wasTouched
     device.wasTouched = raw.count > 0
-    return TouchReport(
+    let report = TouchReport(
       atMs: device.clock.hostTime(
         ofSeconds: raw.seconds, arrivingAtMs: nowMs, startsTouch: startsTouch),
       device: raw.device,
       fingers: raw.count,
       points: device.reader.points(in: raw))
+    if verdict == .good { return [report] }
+    // The core leaves out a touch with a place that is no number, and counts.
+    let strange = TouchReport(
+      atMs: report.atMs, device: raw.device, fingers: 1, points: [Point(x: .nan, y: .nan)])
+    return raw.count > 0 ? [strange] : [strange, report]
   }
 
   private final class Devices: Sendable {

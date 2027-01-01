@@ -13,6 +13,12 @@ import TrackpadModule
 @testable import Actions
 @testable import InputManager
 
+/// ⌘T, down and up.
+let newTab: [Input] = [
+  .key(Shortcut(17, .maskCommand), isDown: true),
+  .key(Shortcut(17, .maskCommand), isDown: false),
+]
+
 /// The whole app without its windows. Only the ends are made up: the trackpad,
 /// the event tap, the desktop, the permission, the login item and the folder.
 @MainActor

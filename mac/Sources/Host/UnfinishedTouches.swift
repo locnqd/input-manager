@@ -14,6 +14,8 @@ struct UnfinishedTouches {
 
   private struct Touch {
     var lastReportMs: Double
+    /// When the Host got it.
+    var heardAtMs: Double
     var isLeftOut: Bool
   }
 
@@ -22,8 +24,20 @@ struct UnfinishedTouches {
   private var startedAtMs: [Int: Double] = [:]
 
   mutating func moduleStarted(_ module: Int, atMs: Double) {
-    touches = touches.filter { $0.key.module != module }
+    moduleStopped(module)
     startedAtMs[module] = atMs
+  }
+
+  mutating func moduleStopped(_ module: Int) {
+    touches = touches.filter { $0.key.module != module }
+  }
+
+  /// When the Host last heard of the touch that it has waited for the longest.
+  var longestUnheardMs: Double? { touches.values.map(\.heardAtMs).min() }
+
+  /// The modules whose touch goes on, but whose trackpad reports nothing.
+  func silentModules(nowMs: Double) -> Set<Int> {
+    Set(touches.filter { nowMs - $0.value.heardAtMs > Self.silenceMs }.map(\.key.module))
   }
 
   /// The next core is a new one: it must not see what is going on now.
@@ -32,7 +46,7 @@ struct UnfinishedTouches {
   }
 
   /// Whether the core may see this report.
-  mutating func lets(_ report: TouchReport, from module: Int) -> Bool {
+  mutating func lets(_ report: TouchReport, from module: Int, nowMs: Double) -> Bool {
     let trackpad = Trackpad(module: module, device: report.device)
     var touch = touches[trackpad]
     if let last = touch?.lastReportMs, report.atMs - last > Self.silenceMs { touch = nil }
@@ -40,7 +54,8 @@ struct UnfinishedTouches {
     let startedAtMs = startedAtMs[module] ?? -.infinity
     let isLeftOut = touch?.isLeftOut ?? (report.atMs - startedAtMs < Self.startsForMs)
     let isTouched = report.fingers > 0
-    touches[trackpad] = isTouched ? Touch(lastReportMs: report.atMs, isLeftOut: isLeftOut) : nil
+    touches[trackpad] =
+      isTouched ? Touch(lastReportMs: report.atMs, heardAtMs: nowMs, isLeftOut: isLeftOut) : nil
     return !isLeftOut
   }
 }

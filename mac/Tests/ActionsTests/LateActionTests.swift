@@ -65,11 +65,14 @@ struct LateActionTests {
     let desktop = FakeDesktop(app: mail, link: link)
     let queue = ActionQueue(desktop: desktop)
     desktop.linkTakesMs = 50
+    let bothWait = DispatchSemaphore(value: 0)
     desktop.afterLink = {
+      bothWait.wait()
       if how == "dropped" { queue.dropWaiting() } else { queue.setOpen(false) }
     }
     queue.run(.searchGoogle, for: gesture, dueAtMs: 0)
     queue.run(.closeTab, for: gesture, dueAtMs: 0)
+    bothWait.signal()
     queue.settle()
     #expect(desktop.log == search)
 

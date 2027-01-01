@@ -31,6 +31,8 @@ public enum ModuleEvent: Sendable {
   case touch(TouchReport)
   /// Replaces what the module said before. When it stops, it needs nothing.
   case scrolling(ScrollNeeds)
+  /// One came or went. The Host starts the module anew.
+  case devicesChanged
 }
 
 /// What a module needs to be done with scrolling. Who does it is not its

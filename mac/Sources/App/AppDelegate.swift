@@ -12,6 +12,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
   private let file: SettingsFile
   private let model: AppModel
   private var icon: StatusIcon?
+  private var systemWatch: SystemWatch?
   private lazy var window = SettingsWindow(model: model, file: file.url) { [weak self] in
     self?.obey(.showSettingsFile)
   }
@@ -42,22 +43,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
       }
     }
     if model.hasStartNews { icon.openPanel() }
-    watchSleep()
-  }
-
-  private func watchSleep() {
-    let (host, actions) = (model.host, model.actions)
-    let notifications = NSWorkspace.shared.notificationCenter
-    notifications.addObserver(
-      forName: NSWorkspace.willSleepNotification, object: nil, queue: .main
-    ) { _ in
-      actions.dropWaiting()
-      host.forgetEverything()
-    }
-    // The trackpads may be others now.
-    notifications.addObserver(
-      forName: NSWorkspace.didWakeNotification, object: nil, queue: .main
-    ) { _ in Task { await host.restartModules() } }
+    systemWatch = SystemWatch(
+      host: model.host, actions: model.actions, center: NSWorkspace.shared.notificationCenter)
   }
 
   func applicationWillTerminate(_: Notification) { model.shutDown() }

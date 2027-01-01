@@ -9,12 +9,6 @@ import Testing
 
 /// The user changes something in the panel or in the window.
 @MainActor struct AppModelTests {
-  /// ⌘T, down and up.
-  private let newTab: [Input] = [
-    .key(Shortcut(17, .maskCommand), isDown: true),
-    .key(Shortcut(17, .maskCommand), isDown: false),
-  ]
-
   private func wait(for isTrue: () -> Bool) async throws {
     for _ in 1...500 where !isTrue() { try await Task.sleep(for: .milliseconds(10)) }
     #expect(isTrue())
