@@ -15,6 +15,7 @@ One page does one of these jobs. Name it after what the reader looks for, in sma
 - [How scrolling is held back](explanation/how-scrolling-is-held-back.md): the way of a scroll event, with times
 - [How the app recovers](explanation/how-the-app-recovers.md): who notices a fault, what follows, and how to let it fail on purpose
 - [Quirks](reference/quirks.md): behaviour that may surprise, and where it differs from MacGesture 4.5.3
+- [Measurements](reference/measurements.md): processor time, delay and memory, beside MacGesture 4.5.3
 - [Compare recordings](how-to/compare-recordings.md): check a change against recorded touches
 - [Measure scrolling](how-to/measure-scrolling.md): check that scrolling does not wait for the app
 - [Make the pictures](how-to/make-pictures.md): draw the panel and the settings window anew for the README
