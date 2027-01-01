@@ -252,6 +252,65 @@ struct WaitingReportsTests {
     bench.clock.advance(toMs: landsAtMs + 1162)
     #expect(bench.player.timesStarted == 2)
   }
+
+  /// No later report comes, so only the check for silence can open the trackpad
+  /// anew.
+  @Test(arguments: [true, false])
+  func theLastReportAroundAFaultIsNotForgotten(comesDuringTheFault: Bool) async {
+    let failure = Failure()
+    let bench = await Bench.running(failure: failure)
+    let last = bench.report(fingers: 4, atMs: 1008)
+    bench.clock.advance(toMs: 1000)
+    if comesDuringTheFault {
+      let player = bench.player
+      failure.meanwhile.withLock { $0 = { player.touch(last) } }
+    }
+    failure.isDue = true
+    bench.player.touch(bench.report(fingers: 4, atMs: 1000))
+    bench.host.queue.sync {}
+    if !comesDuringTheFault { bench.player.touch(last) }
+    // The Host may have called itself.
+    for _ in 0..<2 { bench.host.queue.sync {} }
+    bench.clock.advance(toMs: 2100)
+    #expect(bench.player.timesStarted == 2)
+  }
+
+  enum Interruption: CaseIterable {
+    case away, sleep, shutDown, restart, settings
+  }
+
+  @Test(arguments: Interruption.allCases)
+  func whatWaitsIsTakenBeforeAnInterruption(_ interruption: Interruption) async {
+    let bench = await Bench.running()
+    bench.clock.advance(toMs: 1000)
+    for atMs in [1000.0, 1008] {
+      bench.player.touch(bench.report(fingers: 4, atMs: atMs))
+      bench.host.queue.sync {}
+    }
+    #expect(bench.questions.count == 1, "the second one waits")
+    switch interruption {
+    case .away: bench.host.setAway(true)
+    case .sleep: bench.host.fallAsleep()
+    case .shutDown: bench.host.shutDown()
+    case .restart: bench.host.restartModules()
+    case .settings:
+      bench.host.change(
+        to: HostSettings(isEnabled: true, makeCore: { try GestureCore(settings: Bench.settings) }))
+    }
+    bench.host.queue.sync {}
+    #expect(bench.questions.count == 2)
+  }
+
+  /// They are in the inbox, but the Host was not called yet.
+  @Test func settingsThatWaitDoNotOpenTheAppAgainAtItsEnd() async {
+    let bench = await Bench.running()
+    let settings = HostSettings(
+      isEnabled: true, makeCore: { try GestureCore(settings: Bench.settings) })
+    _ = bench.host.inbox.put(Inbox.Letter(content: .settings(settings), arrivedAtMs: 0))
+    bench.host.shutDown()
+    bench.host.settle()
+    #expect(!bench.player.isOpen)
+  }
 }
 
 private struct Seeded: RandomNumberGenerator {

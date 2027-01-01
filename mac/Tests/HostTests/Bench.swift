@@ -106,6 +106,8 @@ final class Bench: Sendable {
 /// Makes the core fail at its next question.
 final class Failure: Sendable {
   private let due = Mutex(false)
+  /// What comes in just then.
+  let meanwhile = Mutex<(@Sendable () -> Void)?>(nil)
   var isDue: Bool {
     get { due.withLock { $0 } }
     set { due.withLock { $0 = newValue } }
@@ -140,6 +142,7 @@ final class FragileCore: Recognizer {
   private func failIfDue() throws {
     guard failure.isDue else { return }
     failure.isDue = false
+    failure.meanwhile.withLock { $0 }?()
     throw GestureCore.Failure.broken
   }
 }

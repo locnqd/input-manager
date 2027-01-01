@@ -61,9 +61,15 @@ final class Inbox: Sendable {
     }
   }
 
-  /// The next report calls the Host, whatever it is.
-  func callAtTheNext() {
-    contents.withLock { $0.latest = nil }
+  /// The next report calls the Host, whatever it is. If one waits already, no
+  /// other may follow: then the Host has to be called now.
+  func callAtTheNext() -> Bool {
+    contents.withLock { contents in
+      contents.latest = nil
+      if contents.letters.isEmpty || contents.isHostCalled { return false }
+      contents.isHostCalled = true
+      return true
+    }
   }
 
   func takeAll() -> [Letter] {
