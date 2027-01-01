@@ -45,6 +45,7 @@ final class AppModel {
   @ObservationIgnored private let makeCore: MakeCore
   @ObservationIgnored private let log: @Sendable (String) -> Void
   @ObservationIgnored private var fileWatch: FileWatch?
+  @ObservationIgnored private lazy var defaults = AppSettings(defaultsOf: entries).file
   @ObservationIgnored private(set) lazy var actions = makeActions()
   @ObservationIgnored private(set) lazy var host = makeHost()
   /// The Host knows all modules.
@@ -140,7 +141,7 @@ extension AppModel {
   }
 
   private func unusable(in file: SettingsSection) -> [String] {
-    AppSettings.unusable(in: file, for: entries)
+    AppSettings.unusable(in: file, for: entries, defaults: defaults)
   }
 
   /// The user should see the panel without asking for it.
