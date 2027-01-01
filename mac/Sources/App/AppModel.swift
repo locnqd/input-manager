@@ -22,7 +22,7 @@ final class AppModel {
   private var startNews: StartNews?
   private var status = HostStatus(isEnabled: false, modules: [])
   private var searchTrouble = SearchTrouble()
-  private var hasPermission = false
+  private(set) var hasPermission = false
   private(set) var loginState: LoginState
   /// Why macOS refused to change it.
   private(set) var loginProblem: String?

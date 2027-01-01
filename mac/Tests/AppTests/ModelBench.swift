@@ -128,6 +128,12 @@ final class ModelBench {
     return desktop.inputs
   }
 
+  /// Whatever has happened so far has led to all that it leads to.
+  func settleAll() {
+    settle()
+    model.actions.settle()
+  }
+
   var fingersScroll: Bool { scrolling.send(.trackpadScroll(up: 5)) }
 }
 
@@ -176,7 +182,7 @@ final class WrittenDesktop: Desktop {
   init(clock: ManualClock) { self.clock = clock }
   var inputs: [Input] { written.withLock { $0 } }
 
-  let clipboard: any Clipboard = NoClipboard()
+  var clipboard: any Clipboard { BlankClipboard(desktop: self) }
   var pointer: CGPoint { .zero }
   var nowMs: Double { clock.nowMs }
   func sleep(ms: Double) {}
@@ -190,11 +196,14 @@ final class WrittenDesktop: Desktop {
     nil
   }
 
-  private struct NoClipboard: Clipboard {
+  /// Each ⌘C puts a blank on it at once. Nobody has to wait for it, as the
+  /// clock stands still meanwhile.
+  private struct BlankClipboard: Clipboard {
+    let desktop: WrittenDesktop
     let isReadable = true
-    let changeCount = 0
-    let text: String? = nil
-    let isEmpty = true
+    var changeCount: Int { desktop.inputs.count }
+    let text: String? = " "
+    let isEmpty = false
     func contents() -> ClipboardContents? { ClipboardContents() }
     func replace(with _: ClipboardContents) {}
   }
