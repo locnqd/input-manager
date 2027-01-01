@@ -39,15 +39,10 @@ public struct SettingsFile: Sendable {
   public func read() -> Contents {
     let data: Data
     do {
-      let file = try FileHandle(forReadingFrom: url)
-      defer { try? file.close() }
-      data = try file.read(upToCount: Self.mostBytes + 1) ?? Data()
-    } catch CocoaError.fileReadNoSuchFile, CocoaError.fileNoSuchFile {
-      return .nothing
+      guard let all = try load() else { return .nothing }
+      data = all
     } catch {
-      let cause = (error as NSError).userInfo[NSUnderlyingErrorKey] as? POSIXError
-      return .outOfReach(
-        cause.map { String(cString: strerror($0.code.rawValue)) } ?? error.localizedDescription)
+      return .outOfReach(error.message)
     }
     guard data.count <= Self.mostBytes,
       let settings = try? JSONDecoder().decode(SettingsSection.self, from: data)
@@ -68,12 +63,11 @@ public struct SettingsFile: Sendable {
     }
     data.append(UInt8(ascii: "\n"))
 
-    // If the user put a link there, the file that it leads to is replaced.
-    let target = url.resolvingSymlinksInPath()
+    let target = try target()
     let folder = target.deletingLastPathComponent()
     try ask(mkdirIfMissing(folder))
-    let unfinished = folder.appending(path: ".settings.json.unfinished").path
-    // Left over if the app was killed while it wrote.
+    removeLeftovers(in: folder)
+    let unfinished = folder.appending(path: "\(Self.unfinished)\(getpid())").path
     unlink(unfinished)
     let file = open(unfinished, O_WRONLY | O_CREAT | O_EXCL | O_NOFOLLOW, 0o600)
     try ask(file >= 0)
@@ -88,7 +82,9 @@ public struct SettingsFile: Sendable {
   }
 
   /// Gives the file a dated name and returns it, such as
-  /// "settings 2027-01-31 18.05.09.json". What has that name already stays.
+  /// "settings 2027-01-31 18.05.09.json". What has that name already stays. If
+  /// the user put a link there, the file that it leads to gets the name, in its
+  /// own folder. A link that leads nowhere gets it itself.
   public func keepAside(now: Date = Date()) throws(Problem) -> String {
     let time = now.formatted(
       .verbatim(
@@ -98,13 +94,68 @@ public struct SettingsFile: Sendable {
         \(second: .twoDigits)
         """, locale: Locale(identifier: "en_US_POSIX"), timeZone: .current,
         calendar: Calendar(identifier: .gregorian)))
+    let file = (try? target()) ?? url
     for number in 1...100 {
       let name = "settings \(time)\(number == 1 ? "" : " (\(number))").json"
-      let place = url.deletingLastPathComponent().appending(path: name)
-      if renamex_np(url.path, place.path, UInt32(RENAME_EXCL)) == 0 { return name }
+      let place = file.deletingLastPathComponent().appending(path: name)
+      if renamex_np(file.path, place.path, UInt32(RENAME_EXCL)) == 0 { return name }
       if errno != EEXIST { break }
     }
     throw lastProblem()
+  }
+
+  /// Nothing if there is no file.
+  private func load() throws(Problem) -> Data? {
+    // Without waiting, as it may be a pipe.
+    let file = open(url.path, O_RDONLY | O_NONBLOCK | O_CLOEXEC)
+    if file < 0, errno == ENOENT {
+      _ = try target()
+      return nil
+    }
+    try ask(file >= 0)
+    defer { close(file) }
+    var about = stat()
+    try ask(fstat(file, &about) == 0)
+    guard about.st_mode & S_IFMT == S_IFREG else {
+      throw Problem(message: "“settings.json” is no file")
+    }
+    var data = Data()
+    var part = [UInt8](repeating: 0, count: 65_536)
+    while data.count <= Self.mostBytes {
+      let count = Darwin.read(file, &part, part.count)
+      if count < 0, errno == EINTR { continue }
+      try ask(count >= 0)
+      if count == 0 { break }
+      data.append(contentsOf: part[..<count])
+    }
+    return data
+  }
+
+  /// The file itself, also if the user put a link to it there.
+  private func target() throws(Problem) -> URL {
+    if let path = realpath(url.path, nil) {
+      defer { free(path) }
+      return URL(filePath: String(cString: path))
+    }
+    var about = stat()
+    if lstat(url.path, &about) == 0, about.st_mode & S_IFMT == S_IFLNK {
+      throw Problem(message: "The link “settings.json” leads nowhere")
+    }
+    return url
+  }
+
+  /// Each running app has its own name for a file that is not finished.
+  private static let unfinished = ".settings.json.unfinished-"
+
+  /// What an app left that was killed while it wrote.
+  private func removeLeftovers(in folder: URL) {
+    for name in (try? FileManager.default.contentsOfDirectory(atPath: folder.path)) ?? [] {
+      guard name.hasPrefix(Self.unfinished),
+        let app = pid_t(name.dropFirst(Self.unfinished.count)), app > 0,
+        kill(app, 0) != 0, errno == ESRCH
+      else { continue }
+      unlink(folder.appending(path: name).path)
+    }
   }
 
   private func fill(_ file: Int32, with data: Data) throws(Problem) {

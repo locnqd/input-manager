@@ -59,6 +59,13 @@ jobs:
         run: |
           settings=$(mktemp -d)
           "dist/Input Manager.app/Contents/MacOS/InputManager" --settings-folder "$settings" &
+          first=$!
           sleep 5
-          kill $!
+          before=$(stat -f %m "$settings/settings.json")
+          # A second copy ends by itself and touches nothing.
+          if "dist/Input Manager.app/Contents/MacOS/InputManager" --settings-folder "$settings"; then exit 1; fi
+          test "$before" = "$(stat -f %m "$settings/settings.json")"
+          # Without a folder it must not use the real settings.
+          if "dist/Input Manager.app/Contents/MacOS/InputManager" --settings-folder; then exit 1; fi
+          kill "$first"
           grep '"version" : 1' "$settings/settings.json"

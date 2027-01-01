@@ -67,6 +67,13 @@ public struct SettingsKeeper: Sendable {
     }
   }
 
+  /// The settings are those of the user, and not the defaults because the file
+  /// could not be used.
+  public var knowsTheUser: Bool {
+    if case .afterBrokenFile = start { return false }
+    return mayReplaceFile
+  }
+
   private var mayReplaceFile: Bool {
     switch trouble {
     case nil, .cannotSave: true

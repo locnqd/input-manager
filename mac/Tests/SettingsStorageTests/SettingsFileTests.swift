@@ -165,7 +165,7 @@ final class SettingsFileTests {
 
   @Test func whatACrashLeftBehindIsNoHindrance() throws {
     try put(#"{"a": 5}"#)
-    try Data("half".utf8).write(to: folder.appending(path: ".settings.json.unfinished"))
+    try Data("half".utf8).write(to: folder.appending(path: ".settings.json.unfinished-99999999"))
     var keeper = keeper()
     keeper.change(to: section("a", 1))
     #expect(names == ["settings.json"])
@@ -192,6 +192,72 @@ final class SettingsFileTests {
     try file.replace(with: section("a", 1))
     #expect(try FileManager.default.destinationOfSymbolicLink(atPath: file.url.path) != "")
     #expect(try String(contentsOf: elsewhere, encoding: .utf8).contains("\"a\" : 1"))
+  }
+
+  @Test func aLinkThatLeadsNowhereIsNoFirstStart() throws {
+    try put("{}")
+    try FileManager.default.removeItem(at: file.url)
+    let away = folder.appending(path: "away.json").path
+    try FileManager.default.createSymbolicLink(atPath: file.url.path, withDestinationPath: away)
+    var keeper = keeper {
+      Issue.record("not the first start")
+      return .init()
+    }
+    #expect(keeper.trouble == .cannotRead("The link “settings.json” leads nowhere"))
+    keeper.change(to: section("a", 1))
+    #expect(try FileManager.default.destinationOfSymbolicLink(atPath: file.url.path) == away)
+    #expect(names == ["settings.json"])
+
+    keeper.saveAnyway()
+    #expect(keeper.trouble == nil)
+    #expect(names.count == 2, "the link has a dated name")
+    #expect(self.keeper().settings.number("a") == 1)
+  }
+
+  @Test func aLinkToADamagedFileStaysAndTheFileIsKept() throws {
+    let other = folder.appending(path: "other")
+    try FileManager.default.createDirectory(at: other, withIntermediateDirectories: true)
+    try Data("half".utf8).write(to: other.appending(path: "mine.json"))
+    try FileManager.default.createSymbolicLink(
+      atPath: file.url.path, withDestinationPath: "other/mine.json")
+    guard case .afterBrokenFile(let name) = keeper().start else {
+      Issue.record("not seen as broken")
+      return
+    }
+    #expect(
+      try FileManager.default.destinationOfSymbolicLink(atPath: file.url.path) == "other/mine.json")
+    #expect(try String(contentsOf: other.appending(path: name), encoding: .utf8) == "half")
+    #expect(keeper().settings.number("default") == 1)
+  }
+
+  @Test(arguments: [true, false])
+  func whatIsNoFileIsLeftAlone(isFolder: Bool) throws {
+    try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
+    if isFolder {
+      try FileManager.default.createDirectory(at: file.url, withIntermediateDirectories: false)
+    } else {
+      #expect(mkfifo(file.url.path, 0o600) == 0)
+    }
+    #expect(keeper().trouble == .cannotRead("“settings.json” is no file"))
+    #expect(names == ["settings.json"])
+  }
+
+  @Test func aFileThatAnotherAppIsWritingStays() throws {
+    try put("{}")
+    // Process 1 always runs.
+    let others = folder.appending(path: ".settings.json.unfinished-1")
+    try Data("half".utf8).write(to: others)
+    try file.replace(with: section("a", 1))
+    #expect(names == [".settings.json.unfinished-1", "settings.json"])
+  }
+
+  @Test func onlyOneAppAtATimeHasTheFolder() {
+    var first = FolderLock(folder: folder, waitsForS: 0)
+    #expect(first != nil)
+    #expect(FolderLock(folder: folder, waitsForS: 0) == nil)
+    first = nil
+    #expect(FolderLock(folder: folder, waitsForS: 0) != nil)
+    #expect(FolderLock(folder: URL(filePath: "/dev/null/no"), waitsForS: 0) != nil)
   }
 
   // MARK: What the app does not know

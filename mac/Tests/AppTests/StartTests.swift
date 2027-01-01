@@ -74,12 +74,20 @@ import Testing
     #expect(try String(contentsOf: file.url, encoding: .utf8) == newer)
   }
 
-  @Test func aTrialKeepsToItsFolder() {
-    let trial = LaunchOptions(["app", "--settings-folder", "/tmp/some where"])
+  @Test func aTrialKeepsToItsFolder() throws {
+    let trial = try LaunchOptions(["app", "--settings-folder", "/tmp/some where"])
     #expect(trial.isTrial)
     #expect(trial.settingsFolder.path == "/tmp/some where")
-    #expect(!LaunchOptions(["app"]).isTrial)
-    #expect(LaunchOptions(["app"]).settingsFolder.path.hasSuffix("/input-manager"))
+    #expect(!(try LaunchOptions(["app"])).isTrial)
+    #expect(try LaunchOptions(["app"]).settingsFolder.path.hasSuffix("/input-manager"))
+  }
+
+  @Test(arguments: [
+    ["--settings-folder"], ["--settings-folder", ""], ["--settings-folder", "--other"],
+    ["--settings-folder=/tmp/x"],
+  ])
+  func aTrialWithoutAFolderIsRefused(arguments: [String]) {
+    #expect(throws: LaunchOptions.NoFolder.self) { try LaunchOptions(["app"] + arguments) }
   }
 
   /// Only asked, never changed.

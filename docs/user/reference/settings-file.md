@@ -20,8 +20,14 @@ Everything you choose is in one file. This page lists what stands in it, for who
 | An unknown action | That gesture does nothing. The name stays until you choose another action |
 | A name it does not know | It stays in the file |
 | The file is damaged | It is kept beside the new one under a dated name, such as `settings 2027-01-31 18.05.09.json`. The defaults count, and the panel says so |
-| A newer app wrote it, or it cannot be read | It is left alone. The defaults count, and what you change lasts until you quit, unless you click "Start a New File": then the old one gets a dated name |
+| A newer app wrote it, or it cannot be read, or `settings.json` is a folder or a link that leads nowhere | It is left alone. The defaults count, and what you change lasts until you quit, unless you click "Start a New File": then the old one gets a dated name |
 | It cannot be saved, such as on a full disk | The old file stays whole. The panel says so, and what you change lasts until you quit |
+
+If the file is damaged, unreadable or from a newer app, the app does not know whether you want it to open at login, so it leaves that as macOS has it.
+
+A link at `settings.json` stays a link: the app reads and writes the file that it leads to, and a dated name is given in that file's folder.
+
+Only one Input Manager at a time can use a folder. A second one says so and quits. The empty file `.in-use` is there for that.
 
 ## An example
 
@@ -51,7 +57,7 @@ This file sets three things and leaves the rest to the defaults:
 | Name | Default | What it means |
 |---|---|---|
 | `app.enabled` | `true` | The switch at the top of the panel |
-| `app.opens_at_login` | `true` | Counts only while the app is in the folder Applications |
+| `app.opens_at_login` | `true` | Counts only while the app is in `/Applications` |
 | `actions.opens_links_in_background` | `false` | The window in front stays there when a gesture opens a link |
 
 ### `mouse`
