@@ -40,9 +40,17 @@ struct LaunchOptions: Equatable {
     }
   }
 
-  /// Such as `-psn_0_12345` or `-AppleLanguages (en)`: one hyphen in front, and
-  /// none within. A value may follow.
+  /// The names that macOS gives its own options, such as `-psn_0_12345` or
+  /// `-AppleLanguages (en)`. A value may follow. An unknown one with a capital
+  /// letter passes too, unless it looks like ours: an app that does not open
+  /// would be worse.
   private static func isOfMacOS(_ argument: String) -> Bool {
-    argument.hasPrefix("-") && !argument.dropFirst().contains("-")
+    guard argument.hasPrefix("-") else { return false }
+    let name = argument.dropFirst()
+    if ["NS", "_NS", "Apple", "com.apple.", "psn_"].contains(where: name.hasPrefix) { return true }
+    guard let first = name.first, first.isUppercase || first.isNumber || first == "_" else {
+      return false
+    }
+    return !["setting", "folder"].contains(where: name.lowercased().contains)
   }
 }

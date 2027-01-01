@@ -99,7 +99,9 @@ import class DeveloperKit.TestFolder
   /// It would use the real settings otherwise.
   @Test(arguments: [
     ["--setings-folder", "/tmp/x"], ["--settings-folders", "/tmp/x"],
-    ["-settings-folder", "/tmp/x"], ["—settings-folder", "/tmp/x"], ["/tmp/x"],
+    ["-settings-folder", "/tmp/x"],
+    ["-settingsfolder", "/tmp/x"], ["-settings_folder", "/tmp/x"], ["-SettingsFolder", "/tmp/x"],
+    ["-setingsfoldr", "/tmp/x"], ["-", "/tmp/x"], ["—settings-folder", "/tmp/x"], ["/tmp/x"],
     ["--settings-folder", "/tmp/x", "/tmp/y"], ["-NSSomething", "YES", "--setings-folder"],
   ])
   func whatIsMistypedIsRefused(arguments: [String]) {
@@ -109,6 +111,12 @@ import class DeveloperKit.TestFolder
   @Test func whatMacOSPassesIsNoMistake() throws {
     let own = ["-psn_0_12345", "-AppleLanguages", "(en-US)", "-NSQuitAlwaysKeepsWindows", "NO"]
     #expect(try LaunchOptions(["app"] + own) == LaunchOptions(["app"]))
+    for more in [
+      ["-NSDocumentRevisionsDebugMode", "YES"], ["-AppleLocale", "en-US"], ["-NSSomething", "-1"],
+      ["-com.apple.some-thing", "1"], ["-CGSomething", "YES"], ["-NSNewFolderSettings", "1"],
+    ] {
+      #expect(try LaunchOptions(["app"] + more) == LaunchOptions(["app"]))
+    }
     let trial = try LaunchOptions(["app"] + own + ["--settings-folder", "/tmp/x"] + own)
     #expect(trial.isTrial && trial.settingsFolder.path == "/tmp/x")
   }
