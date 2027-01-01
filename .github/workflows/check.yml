@@ -46,12 +46,15 @@ jobs:
         run: swift format lint --strict --recursive mac
       - name: Build and test
         run: scripts/test-mac.sh
-      # Alone, because it needs the keyboard. An app that ends early counts as
-      # passed for Swift, so the last line has to be there.
+      # Alone, because it needs the keyboard. Ten times, because who is in front
+      # can depend on moments. An app that ends early counts as passed for Swift,
+      # so the last line has to be there.
       - name: The panel and the settings window get the keyboard, or leave it
         run: |
-          SHOWS_PANEL=1 scripts/test-mac.sh --filter StatusIconTests 2>&1 | tee "$RUNNER_TEMP/panel.txt"
-          grep -q "Test run with 3 tests in 1 suite passed" "$RUNNER_TEMP/panel.txt"
+          for turn in 1 2 3 4 5 6 7 8 9 10; do
+            SHOWS_PANEL=1 swift test --package-path mac --filter StatusIconTests 2>&1 | tee "$RUNNER_TEMP/panel.txt"
+            grep -q "Test run with 3 tests in 1 suite passed" "$RUNNER_TEMP/panel.txt"
+          done
       - name: Same actions through the Host
         run: scripts/compare-host.sh
       - name: Scrolling does not wait
