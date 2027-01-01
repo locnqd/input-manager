@@ -51,13 +51,13 @@ pub enum Plan {
 }
 
 /// `table` is what stands there now. `ours` are the lines that we may have put
-/// in, also some that never got there. Without `may_restricted`, changes of
-/// restricted keys are left out, so that the others count.
+/// in, also some that never got there. Without `may_restricted`, the changes that
+/// [`waits`] names are left out, so that the others count.
 pub fn plan(table: &[Line], ours: &[OwnLine], changes: &[KeyChange], may_restricted: bool) -> Plan {
     let mut new = without(table, ours);
     let mut new_ours = Vec::new();
     for change in changes {
-        if change.from == change.to || (change.from.is_restricted() && !may_restricted) {
+        if change.from == change.to || (!may_restricted && waits(change, changes)) {
             continue;
         }
         for from in change.from.codes() {
@@ -76,6 +76,28 @@ pub fn plan(table: &[Line], ours: &[OwnLine], changes: &[KeyChange], may_restric
         return Plan::Blocked;
     }
     Plan::Set(new, new_ours)
+}
+
+/// Whether a change cannot count without the permission for restricted keys. Keys
+/// that swap places wait for each other: half a swap would leave one of them
+/// without any key that gives it.
+pub fn waits(change: &KeyChange, changes: &[KeyChange]) -> bool {
+    change.from.is_restricted() || ring(change, changes).iter().any(|c| c.from.is_restricted())
+}
+
+/// The changes that lead from one key to the next and back to the first, if they
+/// do: two for a swap, more if keys take turns.
+fn ring(first: &KeyChange, changes: &[KeyChange]) -> Vec<KeyChange> {
+    let mut ring = vec![*first];
+    let mut key = first.to;
+    while key != first.from && ring.len() <= changes.len() {
+        let Some(next) = changes.iter().find(|change| change.from == key) else {
+            return vec![];
+        };
+        ring.push(*next);
+        key = next.to;
+    }
+    if key == first.from { ring } else { vec![] }
 }
 
 /// The table as the others left it. A line that somebody has changed since is

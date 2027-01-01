@@ -24,5 +24,5 @@ pub use command::{Command, ScrollBlock};
 pub use core::Core;
 pub use event::{Event, Frame, Point};
 pub use gesture::{Direction, Gesture};
-pub use keyboard::{Key, KeyChange, Line, OwnLine, Plan, lost_keys, plan};
+pub use keyboard::{Key, KeyChange, Line, OwnLine, Plan, lost_keys, plan, waits};
 pub use settings::{ScrollSettings, Settings, SwipeGroup, SwipeSettings, TapGroup, TapSettings};

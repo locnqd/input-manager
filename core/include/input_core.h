@@ -261,8 +261,13 @@ InputCoreStatus input_core_lost_keys(const InputCoreKeyChange *_Nullable changes
                                      size_t change_count, int32_t *_Nonnull lost,
                                      size_t *_Nonnull lost_count);
 
+// Which changes cannot count without the permission: those of restricted keys, and
+// those that swap places with one. `waiting` has room for change_count answers.
+InputCoreStatus input_core_waiting_changes(const InputCoreKeyChange *_Nullable changes,
+                                           size_t change_count, bool *_Nonnull waiting);
+
 // What has to become of a table. `ours` are the lines that we may have put in
-// earlier. Without `may_restricted`, changes of restricted keys are left out.
+// earlier. Without `may_restricted`, the waiting changes are left out.
 // `new_table` has room for table_count + INPUT_CORE_MOST_LINES_OF_A_KEY *
 // change_count lines, `new_ours` for INPUT_CORE_MOST_LINES_OF_A_KEY *
 // change_count. Nothing is written unless the status is INPUT_CORE_OK.

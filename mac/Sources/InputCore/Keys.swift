@@ -34,6 +34,17 @@ public struct KeyChange: Hashable, Sendable {
   public var from: Key
   public var to: Key
   public init(from: Key, to: Key) { (self.from, self.to) = (from, to) }
+
+  /// Those that cannot count without Input Monitoring: changes of restricted
+  /// keys, and those of keys that swap places with one. `changes` are all of one
+  /// keyboard.
+  public static func waiting(in changes: [KeyChange]) -> [KeyChange] {
+    var waits = [Bool](repeating: false, count: changes.count + 1)
+    let status = input_core_waiting_changes(
+      changes.map(InputCoreKeyChange.init), changes.count, &waits)
+    guard status == INPUT_CORE_OK else { return [] }
+    return zip(changes, waits).filter(\.1).map(\.0)
+  }
 }
 
 /// One line of the table that macOS keeps for a keyboard, in its numbers.
@@ -62,7 +73,7 @@ public enum KeyPlan: Equatable, Sendable {
   case blocked
 
   /// `ours` are the lines that this app may have put in earlier. Without
-  /// `mayRestricted`, changes of restricted keys are left out.
+  /// `mayRestricted`, the waiting changes are left out.
   public init(
     table: [KeyLine], ours: [OwnKeyLine], changes: [KeyChange], mayRestricted: Bool
   ) throws(GestureCore.Failure) {

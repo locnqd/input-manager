@@ -16,7 +16,7 @@ use std::ptr;
 use crate::{
     Action, Command, Core, Direction, Event, Frame, Gesture, Key, KeyChange, Line, OwnLine, Plan,
     Point, ScrollBlock, ScrollSettings, Settings, SwipeGroup, SwipeSettings, TapGroup, TapSettings,
-    lost_keys, plan,
+    lost_keys, plan, waits,
 };
 
 /// `INPUT_CORE_MOST_COMMANDS`
@@ -285,6 +285,36 @@ pub unsafe extern "C" fn input_core_lost_keys(
             lost.add(i).write(key.place() as i32);
         }
         write_count(lost_count, keys.len().min(MOST_LOST_KEYS));
+    }
+    CStatus::Ok
+}
+
+/// # Safety
+/// `changes` holds `change_count` changes, and `waiting` has room for as many
+/// answers.
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn input_core_waiting_changes(
+    changes: *const CKeyChange,
+    change_count: usize,
+    waiting: *mut bool,
+) -> CStatus {
+    // SAFETY: the caller keeps the promise above.
+    let changes = unsafe { list(changes, change_count) }.and_then(to_changes);
+    let Some(changes) = changes.filter(|_| !waiting.is_null()) else {
+        return CStatus::InvalidArgument;
+    };
+    let answers = catch_unwind(|| {
+        changes
+            .iter()
+            .map(|c| waits(c, &changes))
+            .collect::<Vec<_>>()
+    });
+    let Ok(answers) = answers else {
+        return CStatus::Panicked;
+    };
+    for (i, answer) in answers.iter().enumerate() {
+        // SAFETY: there is room for one answer for each change.
+        unsafe { waiting.add(i).write(*answer) };
     }
     CStatus::Ok
 }

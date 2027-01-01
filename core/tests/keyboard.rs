@@ -1,6 +1,6 @@
 //! What becomes of a keyboard's table.
 
-use input_core::{Key, KeyChange, Line, OwnLine, Plan, lost_keys, plan};
+use input_core::{Key, KeyChange, Line, OwnLine, Plan, lost_keys, plan, waits};
 
 const PAGE: u64 = 0x07 << 32;
 const A: u64 = PAGE | 0x04;
@@ -114,6 +114,28 @@ fn restricted_keys_are_left_out_without_the_permission() {
     assert_eq!(table, [line(CAPS, A)]);
     let (table, _) = set(plan(&[], &[], &mixed, true));
     assert_eq!(table.len(), 3);
+}
+
+/// Half a swap would take a key away: nothing would give Escape.
+#[test]
+fn keys_that_take_turns_wait_for_each_other() {
+    let swap = [change("escape", "grave"), change("grave", "escape")];
+    let turns = [
+        change("tab", "f1"),
+        change("f1", "q"),
+        change("q", "tab"),
+        change("caps_lock", "tab"),
+    ];
+    assert_eq!(plan(&[], &[], &swap, false), Plan::Keep(vec![]));
+    assert_eq!(set(plan(&[], &[], &swap, true)).0.len(), 2);
+    let waiting =
+        |changes: &[KeyChange]| -> Vec<_> { changes.iter().map(|c| waits(c, changes)).collect() };
+    assert_eq!(waiting(&swap), [true, true]);
+    assert_eq!(waiting(&turns), [true, true, true, false]);
+    assert_eq!(waiting(&[change("escape", "q")]), [false]);
+    // It leads into a swap, but is no part of it.
+    let beside = [change("f1", "f2"), change("f2", "f3"), change("f3", "f2")];
+    assert_eq!(waiting(&beside), [false, false, false]);
 }
 
 #[test]
