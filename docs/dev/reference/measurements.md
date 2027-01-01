@@ -2,9 +2,9 @@
 
 What Input Manager costs: processor time, delay and scrolling beside MacGesture 4.5.3, and its own memory.
 
-Input Manager should come close to MacGesture 4.5.3, not beat it. It needs 4 to 7 times the processor time for touches, and its actions come at most 0.2 ms later. Nobody knows which one needs more memory: it was not measured in the same way for both.
+Input Manager should come close to MacGesture 4.5.3, not beat it. It needs 4 to 7 times the processor time for touches, and its actions come at most 0.2 ms later. In ordinary use it took more memory, 56 MB against 21 MB, in a [rough comparison](#ordinary-use).
 
-All of it was measured on 2027-01-01 on one Mac with an Apple chip and macOS 27.3. Other programs were open, so the numbers differ from run to run. Nobody measured with a hand on the trackpad.
+All of it, except [ordinary use](#ordinary-use), was measured on 2027-01-01 on one Mac with an Apple chip and macOS 27.3. Other programs were open, so the numbers differ from run to run. Nobody measured with a hand on the trackpad.
 
 | What was measured | Commit |
 |---|---|
@@ -69,6 +69,13 @@ What stays after closing is mostly small pieces of memory that the first window 
 
 With the window on the screen and the modules on, it can be more: 147 MB with the window open and 80 to 90 MB afterwards were seen in an earlier version. How they were counted is not known, and nobody measured it again.
 
-## What was seen of the installed MacGesture 4.5.3
+## Ordinary use
 
-58.48 s of processor time in 36 h 56 min, and 21 MB. **Do not compare them with the tables above:** how much the trackpad was used in that time, and how the 21 MB were counted, is not known. MacGesture was not started for a measurement of its memory, because it would have used the real trackpad and settings.
+Both apps on the same Mac while somebody worked with it, read with `ps`:
+
+| | Running for | Memory | Processor time |
+|---|---|---|---|
+| MacGesture 4.5.3 | 37 hours | 21 MB | 58.5 s |
+| Input Manager, its settings window opened before | 65 minutes | 56 MB | 2.9 s |
+
+**This is only a rough comparison.** The times differ in length and lie on different days, and nobody counted how much the trackpad was used. The memory that `ps` shows is not the number of the table above, which comes from `footprint`.
