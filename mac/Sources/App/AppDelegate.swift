@@ -1,5 +1,6 @@
 import Actions
 import AppKit
+import InputCore
 import OldApp
 import ScrollGate
 import SettingsStorage
@@ -12,17 +13,24 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
   private let file: SettingsFile
   private let model: AppModel
   private var icon: StatusIcon?
+  private var systemWatch: SystemWatch?
   private lazy var window = SettingsWindow(model: model, file: file.url) { [weak self] in
     self?.obey(.showSettingsFile)
   }
 
   init(_ options: LaunchOptions) {
     file = SettingsFile(folder: options.settingsFolder)
+    var makeCore: AppModel.MakeCore = { try GestureCore(settings: $0) }
+    #if DEBUG
+      if let reports = options.coreFailsAfterReports {
+        makeCore = { try FailingCore($0, afterReports: reports) }
+      }
+    #endif
     let start = Start(file: file, oldSettings: { options.isTrial ? nil : .ofThisUser() })
     model = AppModel(
       entries: allModules, keeper: start.keeper, startNews: start.news, permission: permission,
       loginItem: MacLoginItem(isTrial: options.isTrial), desktop: MacDesktop(),
-      scrollGate: ScrollGate())
+      scrollGate: ScrollGate(), makeCore: makeCore)
   }
 
   func applicationDidFinishLaunching(_: Notification) {
@@ -42,22 +50,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
       }
     }
     if model.hasStartNews { icon.openPanel() }
-    watchSleep()
-  }
-
-  private func watchSleep() {
-    let (host, actions) = (model.host, model.actions)
-    let notifications = NSWorkspace.shared.notificationCenter
-    notifications.addObserver(
-      forName: NSWorkspace.willSleepNotification, object: nil, queue: .main
-    ) { _ in
-      actions.dropWaiting()
-      host.forgetEverything()
-    }
-    // The trackpads may be others now.
-    notifications.addObserver(
-      forName: NSWorkspace.didWakeNotification, object: nil, queue: .main
-    ) { _ in Task { await host.restartModules() } }
+    systemWatch = SystemWatch(model: model, center: NSWorkspace.shared.notificationCenter)
   }
 
   func applicationWillTerminate(_: Notification) { model.shutDown() }

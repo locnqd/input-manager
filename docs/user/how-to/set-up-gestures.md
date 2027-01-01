@@ -2,11 +2,11 @@
 
 This page takes you from the first start to gestures that do what you want, and helps when nothing happens. You need macOS 27 or later and a trackpad.
 
-**Quit MacGesture and every other app for trackpad gestures first.** Otherwise each gesture acts twice.
+**Quit MacGesture and every other app for trackpad gestures first.** Otherwise each gesture acts twice. MacGesture opens again at the next login: remove it in System Settings, under General, Login Items.
 
 ## The first start
 
-1. Put Input Manager into the folder Applications, and open it. An icon of a trackpad appears in the menu bar. There is none in the Dock.
+1. Put Input Manager into the folder `/Applications`, and open it. An icon of a trackpad appears in the menu bar. There is none in the Dock.
 2. Click the icon, then "Open Privacy & Security…".
 3. Go to **System & App Protection Override** and turn Input Manager on. The page "Accessibility" is the wrong one: it does not list the app.
 4. Click the icon again. After a few seconds, "Running" stands below "Trackpad gestures".
@@ -50,7 +50,7 @@ If a double or triple tap has an action, a single tap has to wait to see whether
 | Trackpad | Time for the next tap | How long a double tap may take. Lower it if a single tap feels slow |
 | Trackpad | Hold back scrolling during swipes | Keeps the page still while you swipe with 3 or 4 fingers |
 | Mouse | Reverse the mouse wheel | The wheel scrolls the classic way, and the trackpad keeps "Natural scrolling" |
-| App | Open at login | Works only while the app is in the folder Applications |
+| App | Open at login | Works only while the app is in `/Applications`, not in a folder `Applications` of your own |
 | App | Open links in the background | The window you are in stays in front when a gesture opens a link |
 
 ## When nothing happens

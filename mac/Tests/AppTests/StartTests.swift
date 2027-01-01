@@ -3,11 +3,14 @@ import OldApp
 import SettingsStorage
 import Testing
 
+import class DeveloperKit.TestFolder
+
 @testable import InputManager
 
 /// What the app begins with, from made-up files and made-up old settings.
 @MainActor struct StartTests {
-  private let folder = FileManager.default.temporaryDirectory.appending(path: UUID().uuidString)
+  private let testFolder = TestFolder()
+  private var folder: URL { testFolder.url }
   private var file: SettingsFile { SettingsFile(folder: folder) }
   private var defaults: AppSettings { AppSettings(defaultsOf: allModules) }
 
@@ -74,12 +77,23 @@ import Testing
     #expect(try String(contentsOf: file.url, encoding: .utf8) == newer)
   }
 
-  @Test func aTrialKeepsToItsFolder() {
-    let trial = LaunchOptions(["app", "--settings-folder", "/tmp/some where"])
+  @Test func aTrialKeepsToItsFolder() throws {
+    let trial = try LaunchOptions(["app", "--settings-folder", "/tmp/some where"])
     #expect(trial.isTrial)
     #expect(trial.settingsFolder.path == "/tmp/some where")
-    #expect(!LaunchOptions(["app"]).isTrial)
-    #expect(LaunchOptions(["app"]).settingsFolder.path.hasSuffix("/input-manager"))
+    #expect(!(try LaunchOptions(["app"])).isTrial)
+    let failing = try LaunchOptions(["app", "--core-fails-after", "300"])
+    #expect(failing.coreFailsAfterReports == 300 && !failing.isTrial)
+    #expect(try LaunchOptions(["app"]).coreFailsAfterReports == nil)
+    #expect(try LaunchOptions(["app"]).settingsFolder.path.hasSuffix("/input-manager"))
+  }
+
+  @Test(arguments: [
+    ["--settings-folder"], ["--settings-folder", ""], ["--settings-folder", "--other"],
+    ["--settings-folder=/tmp/x"],
+  ])
+  func aTrialWithoutAFolderIsRefused(arguments: [String]) {
+    #expect(throws: LaunchOptions.NoFolder.self) { try LaunchOptions(["app"] + arguments) }
   }
 
   /// Only asked, never changed.
@@ -97,7 +111,7 @@ import Testing
 
 extension SettingsSection {
   /// As it comes back from the file.
-  fileprivate var saved: Self {
+  var saved: Self {
     var section = self
     section.set("version", to: Double(SettingsFile.version))
     return section

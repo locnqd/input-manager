@@ -54,11 +54,22 @@ jobs:
         run: scripts/test-stand-in.sh
       - name: Package, signed ad hoc
         run: scripts/package-app.sh
+      - name: The switch for a failing core is in builds for developers only
+        run: |
+          grep -q -- --core-fails-after mac/Sources/App/LaunchOptions.swift
+          if grep -a -q -- --core-fails-after "dist/Input Manager.app/Contents/MacOS/InputManager"; then exit 1; fi
       # It has no permission here, so it only shows its icon.
       - name: The app starts, writes its settings and stays
         run: |
           settings=$(mktemp -d)
           "dist/Input Manager.app/Contents/MacOS/InputManager" --settings-folder "$settings" &
+          first=$!
           sleep 5
-          kill $!
+          before=$(stat -f %m "$settings/settings.json")
+          # A second copy ends by itself and touches nothing.
+          if "dist/Input Manager.app/Contents/MacOS/InputManager" --settings-folder "$settings"; then exit 1; fi
+          test "$before" = "$(stat -f %m "$settings/settings.json")"
+          # Without a folder it must not use the real settings.
+          if "dist/Input Manager.app/Contents/MacOS/InputManager" --settings-folder; then exit 1; fi
+          kill "$first"
           grep '"version" : 1' "$settings/settings.json"

@@ -44,12 +44,17 @@ public final class MadeUpTap: ScrollTap {
       var canBeOpened = true
       var isAllowed = true
       var staysOff = false
+      var timesOpened = 0
+      var openTaps: Set<ObjectIdentifier> = []
+      var mostOpenAtOnce = 0
     }
     fileprivate let state = Mutex(State())
 
     public init() {}
 
     public var isOpen: Bool { state.withLock { $0.watcher != nil && !$0.isSwitchedOff } }
+    public var timesOpened: Int { state.withLock { $0.timesOpened } }
+    public var mostOpenAtOnce: Int { state.withLock { $0.mostOpenAtOnce } }
     public func forbidOpening(_ isForbidden: Bool) {
       state.withLock { $0.canBeOpened = !isForbidden }
     }
@@ -97,6 +102,9 @@ public final class MadeUpTap: ScrollTap {
     player.state.withLock { state in
       guard state.canBeOpened, state.isAllowed else { return false }
       state.watcher = watcher
+      state.timesOpened += 1
+      state.openTaps.insert(ObjectIdentifier(self))
+      state.mostOpenAtOnce = max(state.mostOpenAtOnce, state.openTaps.count)
       state.isSwitchedOff = false
       return true
     }
@@ -110,5 +118,10 @@ public final class MadeUpTap: ScrollTap {
     }
   }
 
-  public func close() { player.state.withLock { $0.watcher = nil } }
+  public func close() {
+    player.state.withLock {
+      $0.openTaps.remove(ObjectIdentifier(self))
+      if $0.openTaps.isEmpty { $0.watcher = nil }
+    }
+  }
 }

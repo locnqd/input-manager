@@ -19,11 +19,17 @@ public protocol Module: AnyObject {
   /// Closes everything again. A module that is off holds no device and no
   /// timer.
   func stop()
+
+  /// Whether the devices that are there now are not the ones that it opened. Only
+  /// asked while it is on.
+  func hasOtherDevices() -> Bool
 }
 
 extension Module {
   /// Many modules have nothing to choose but on and off.
   public func take(_: SettingsSection) {}
+  /// Or listen to no device of their own.
+  public func hasOtherDevices() -> Bool { false }
 }
 
 /// What a module tells the Host.
@@ -31,6 +37,9 @@ public enum ModuleEvent: Sendable {
   case touch(TouchReport)
   /// Replaces what the module said before. When it stops, it needs nothing.
   case scrolling(ScrollNeeds)
+  /// Something came or went. The Host looks a moment later whether the module has
+  /// to be started anew.
+  case devicesChanged
 }
 
 /// What a module needs to be done with scrolling. Who does it is not its

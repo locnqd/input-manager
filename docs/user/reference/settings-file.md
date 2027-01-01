@@ -8,20 +8,28 @@ Everything you choose is in one file. This page lists what stands in it, for who
 
 "Show in Finder" on the page "App" leads there. Only you can read the file.
 
-**Quit Input Manager before you change the file, and open it again afterwards.** The app reads it only when it starts, and writes over it with your next change in the window.
+**You can change the file while Input Manager runs.** Your change counts as soon as you save it. If the app cannot read what you saved, it leaves the file alone and says so. Until the file is in order, the settings that you see in the window count.
 
 ## What the app does with it
 
 | What it finds | What it does |
 |---|---|
-| No file | It writes one, with the [settings from MacGesture](settings-from-macgesture.md) if there are any, else with the defaults |
+| No file at the start | It writes one, with the [settings from MacGesture](settings-from-macgesture.md) if there are any, else with the defaults |
 | A name is missing | The default counts |
 | A number is too small or too large | The nearest one allowed counts |
 | An unknown action | That gesture does nothing. The name stays until you choose another action |
 | A name it does not know | It stays in the file |
-| The file is damaged | It is kept beside the new one under a dated name, such as `settings 2027-01-31 18.05.09.json`. The defaults count, and the panel says so |
-| A newer app wrote it, or it cannot be read | It is left alone. The defaults count, and what you change lasts until you quit, unless you click "Start a New File": then the old one gets a dated name |
+| The file is damaged at the start | It is kept beside the new one under a dated name, such as `settings 2027-01-31 18.05.09.json`. The defaults count, and the panel says so |
+| The file is damaged while the app runs | It is left alone, and the settings that you see in the window count. What you change in the window lasts until the file is in order, or until you click "Start a New File": then the damaged one gets a dated name |
+| The file is gone while the app runs | The settings stay. The next change writes the file again |
+| A newer app wrote it, or it cannot be read, or `settings.json` is a folder or a link that leads nowhere | It is left alone. At the start the defaults count. While the app runs, the settings that you see in the window go on. What you change lasts until you quit, unless you click "Start a New File": then the old one gets a dated name |
 | It cannot be saved, such as on a full disk | The old file stays whole. The panel says so, and what you change lasts until you quit |
+
+If the file is damaged, unreadable or from a newer app, the app does not know whether you want it to open at login, so it leaves that as macOS has it.
+
+A link at `settings.json` stays a link: the app reads and writes the file that it leads to, and a dated name is given in that file's folder.
+
+Only one Input Manager at a time can use a folder. A second one says so and quits. The empty file `.in-use` is there for that.
 
 ## An example
 
@@ -51,7 +59,7 @@ This file sets three things and leaves the rest to the defaults:
 | Name | Default | What it means |
 |---|---|---|
 | `app.enabled` | `true` | The switch at the top of the panel |
-| `app.opens_at_login` | `true` | Counts only while the app is in the folder Applications |
+| `app.opens_at_login` | `true` | Counts only while the app is in `/Applications` |
 | `actions.opens_links_in_background` | `false` | The window in front stays there when a gesture opens a link |
 
 ### `mouse`

@@ -59,7 +59,8 @@ struct SwitchingTests {
     let sends = Mutex<[Send]>([])
     await bench.host.register(LeakyModule { send in sends.withLock { $0.append(send) } })
     await bench.host.setEnabled(true)
-    await bench.host.restartModules()
+    bench.host.restartModules()
+    bench.host.settle()
 
     let (old, new) = sends.withLock { ($0[0], $0[1]) }
     let touch = ModuleEvent.touch(bench.report(fingers: 3, atMs: 1000))
@@ -92,6 +93,7 @@ struct SecondTryTests {
     bench.clock.advance(toMs: 15_000)
     #expect(bench.status?.modules.first?.problem == nil)
     // Then nothing goes on in the background.
+    bench.clock.advance(toMs: 18_000)
     #expect(bench.clock.ringsAtMs == nil)
   }
 
@@ -99,7 +101,8 @@ struct SecondTryTests {
     let device = LateModule.Device()
     let bench = await bench(device)
     device.isThere.withLock { $0 = true }
-    await bench.host.restartModules()
+    bench.host.restartModules()
+    bench.host.settle()
     #expect(bench.status?.modules.first?.problem == nil)
   }
 
@@ -174,11 +177,35 @@ struct LateActionTests {
   @Test func aTapDoesNotActAfterSleep() async {
     let bench = await Bench.running()
     bench.tap(fingers: 4, atMs: 1000)
-    bench.host.forgetEverything()
+    bench.host.fallAsleep()
     #expect(bench.timesDropped == 1)
     bench.clock.advance(toMs: 5000)
     #expect(bench.actions.isEmpty)
+  }
+
+  /// Some time passes between the notice and the sleep, and again until macOS
+  /// says that it is over.
+  @Test func allIsClosedFromTheNoticeOfSleepUntilWakingUp() async {
+    let bench = await Bench.running()
+    bench.host.fallAsleep()
+    #expect(!bench.player.isOpen)
+    bench.tap(fingers: 4, atMs: 1000)
+    bench.host.setAway(true)
+    bench.host.setAway(false)
+    bench.change()
+    #expect(!bench.player.isOpen)
+    bench.clock.advance(toMs: 9000)
+    #expect(bench.actions.isEmpty)
+
+    bench.host.setAway(true)
+    bench.host.restartModules()
+    bench.host.settle()
+    #expect(!bench.player.isOpen, "another user is there")
+    bench.host.setAway(false)
     #expect(bench.player.isOpen)
+    bench.tap(fingers: 4, atMs: 10_000)
+    bench.clock.advance(toMs: 11_000)
+    #expect(bench.actions == ["tap 4F x1 -> copy"])
   }
 }
 
@@ -218,18 +245,19 @@ struct EventTests {
 struct NewCoreTests {
   @Test func otherSettingsFreeScrollingAtOnce() async {
     let bench = await Bench.running()
-    bench.swipeUp(fingers: 4, atMs: 1000)
+    // Nobody looks for trackpads any more.
+    bench.swipeUp(fingers: 4, atMs: 4000)
     #expect(await bench.host.scrollBlock == .momentum)
 
     // Within the time in which the page would still roll on.
-    bench.clock.advance(toMs: 1200)
+    bench.clock.advance(toMs: 4200)
     var settings = Bench.settings
     settings.block_scroll_during_swipes = false
     bench.change(to: settings)
     #expect(await bench.host.scrollBlock == .nothing)
     #expect(bench.clock.ringsAtMs == nil)
 
-    bench.swipeUp(fingers: 4, atMs: 1400)
+    bench.swipeUp(fingers: 4, atMs: 4400)
     #expect(await bench.host.scrollBlock == .nothing)
   }
 
@@ -354,13 +382,14 @@ struct ChangedSettingsTests {
 
   @Test func aTapThatWaitsForASecondOneRunsNothing() async {
     let bench = await Bench.running()
-    bench.tap(fingers: 4, atMs: 1000)
+    // Nobody looks for trackpads any more.
+    bench.tap(fingers: 4, atMs: 4000)
     #expect(bench.clock.ringsAtMs != nil)
     let dropped = bench.timesDropped
     bench.change()
     #expect(bench.clock.ringsAtMs == nil)
     #expect(bench.timesDropped > dropped, "what waits in the action queue goes too")
-    bench.clock.advance(toMs: 3000)
+    bench.clock.advance(toMs: 6000)
     #expect(bench.actions.isEmpty)
   }
 

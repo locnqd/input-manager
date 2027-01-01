@@ -6,6 +6,8 @@ public protocol TouchSource: AnyObject {
   /// it runs.
   func start(_ report: @escaping @Sendable (RawTouch) -> Void) throws(ModuleProblem)
   func stop()
+  /// Whether the trackpads that are there now are not the ones that it opened.
+  func hasOtherDevices() -> Bool
 }
 
 /// One report of a trackpad, as macOS hands it over.

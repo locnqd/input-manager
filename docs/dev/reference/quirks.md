@@ -1,6 +1,6 @@
 # Quirks
 
-The gestures behave as in MacGesture 4.5.3, also where that may surprise. This page lists those places, as candidates for a later change. The first four matter most: they happen in normal use, and can run a wrong action or a right one at the wrong time. Each has a test under the same number in `core/tests/quirks.rs`, except quirk 12: that one is on the macOS side, and its test is in `mac/Tests/ActionsTests/`.
+The gestures behave as in MacGesture 4.5.3, also where that may surprise. This page lists those places, as candidates for a later change. The first four matter most: they happen in normal use, and can run a wrong action or a right one at the wrong time. Each has a test under the same number in `core/tests/quirks.rs`, except quirks 12 and 13, which are on the macOS side. The test for 12 is in `mac/Tests/ActionsTests/`. Quirk 13 has none: it needs the real windows of a Mac.
 
 The examples use a window of 300 ms and these actions: four fingers, one tap: copy; two taps: refresh; three taps: nothing. Three fingers, one tap: search. A tap "ends" when its last finger is up. All times are in ms.
 
@@ -83,6 +83,14 @@ The waiting tap acts when that touch is judged, or when its window closes, which
 In the address of a search, a plus sign stands for a space. It is sent as it is.
 
 *Example:* "C++" is selected. The app opens `https://www.google.com/search?q=C++`, and Google reads "C" and two spaces.
+
+## 13. An invisible window keeps a tap from opening a link
+Which app a link belongs to is decided by the topmost window under the pointer. Some apps lay a window over the whole screen that nobody can see, and then it is always that one.
+
+- **The hand:** taps a link in the browser with three fingers.
+- **The app:** opens nothing, and does not say why. This lasts as long as the invisible window is there.
+
+*Example:* The Screenshot tool of macOS (`screencaptureui`) left such a window at layer 24 for hours. Quitting the app that the window belongs to helps.
 
 # Where the app differs on purpose
 

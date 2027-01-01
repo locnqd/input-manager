@@ -11,5 +11,6 @@ One page does one of these jobs. Name it after what the reader looks for, in sma
 
 ## Pages
 - [Set up your gestures](how-to/set-up-gestures.md): the first start, what each gesture and setting does, and what to do when nothing happens
+- [What recovers by itself](explanation/what-recovers-by-itself.md): after sleep, with another trackpad, after a fault, and when the app needs you
 - [The settings file](reference/settings-file.md): where it is, and every name in it
 - [Settings from MacGesture](reference/settings-from-macgesture.md): what is taken over at the first start, and what is not

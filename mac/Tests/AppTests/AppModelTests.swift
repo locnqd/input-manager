@@ -9,12 +9,6 @@ import Testing
 
 /// The user changes something in the panel or in the window.
 @MainActor struct AppModelTests {
-  /// ⌘T, down and up.
-  private let newTab: [Input] = [
-    .key(Shortcut(17, .maskCommand), isDown: true),
-    .key(Shortcut(17, .maskCommand), isDown: false),
-  ]
-
   private func wait(for isTrue: () -> Bool) async throws {
     for _ in 1...500 where !isTrue() { try await Task.sleep(for: .milliseconds(10)) }
     #expect(isTrue())
@@ -91,7 +85,7 @@ import Testing
     bench.model.obey(.setEnabled(false))
     bench.model.shutDown()
 
-    let next = ModelBench(folder: bench.folder)
+    let next = ModelBench(testFolder: bench.testFolder)
     await next.model.start()
     next.settle()
     try await wait { next.model.panel.modules.count == 2 }
@@ -145,6 +139,16 @@ import Testing
     #expect(bench.finish() == newTab)
   }
 
+  /// It would run on waking up, or for somebody else.
+  @Test(arguments: [true, false])
+  func anActionOnTrialDoesNotOutliveSleepOrAnotherUser(sleeps: Bool) async throws {
+    let bench = await ModelBench.running()
+    bench.model.tryAction(.newTab, afterS: 0.05)
+    if sleeps { bench.model.macFallsAsleep() } else { bench.model.setAway(true) }
+    try await wait { bench.model.actionOnTrial == nil }
+    #expect(bench.finish().isEmpty)
+  }
+
   // MARK: Opening at login
 
   @Test(arguments: [
@@ -159,6 +163,26 @@ import Testing
     #expect(bench.model.loginState == after)
     #expect(bench.login.timesTurned == times)
     bench.model.shutDown()
+  }
+
+  /// The file is damaged, newer or out of reach.
+  @Test(arguments: [#"{"app": {"opens"#, #"{"version": 2}"#, nil], [LoginState.off, .on])
+  func withoutTheSettingsOfTheUserTheLoginItemStays(text: String?, before: LoginState) async throws
+  {
+    let folder = TestFolder()
+    let file = folder.url.appending(path: "settings.json")
+    try FileManager.default.createDirectory(
+      at: text == nil ? file : folder.url, withIntermediateDirectories: true)
+    if let text { try Data(text.utf8).write(to: file) }
+    for _ in 1...2 {
+      let bench = ModelBench(login: before, testFolder: folder)
+      await bench.model.start()
+      #expect(bench.login.state == before)
+      #expect(bench.login.timesTurned == 0)
+      #expect(bench.model.settings.opensAtLogin == (before == .on))
+      bench.model.obey(.saveAnyway)
+      bench.model.shutDown()
+    }
   }
 
   @Test func theUserSwitchesItOffForGood() async {
@@ -176,7 +200,7 @@ import Testing
 
 extension AppSettings {
   /// As it comes back from the file.
-  fileprivate var saved: Self {
+  var saved: Self {
     var settings = self
     settings.file.set("version", to: 1)
     return settings

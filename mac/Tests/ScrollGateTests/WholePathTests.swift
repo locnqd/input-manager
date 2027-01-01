@@ -208,7 +208,8 @@ struct WholePathTests {
 
   @Test func itOpensAnewAfterTheMacSlept() async {
     let bench = await PathBench(mouse: true)
-    await bench.host.restartModules()
+    bench.host.restartModules()
+    bench.host.settle()
     bench.host.settle()
     #expect(bench.scrolling.isOpen)
     #expect(bench.wheelIsTurned)
@@ -230,5 +231,63 @@ struct WholePathTests {
     bench.host.settle()
     #expect(bench.scrollProblem == nil)
     #expect(bench.scrolling.isOpen)
+  }
+}
+
+/// The gate that macOS refuses, and the Host that nobody shut down.
+struct GateComesBackTests {
+  /// Right after the permission was granted, macOS may say no for a moment.
+  @Test func aRefusedGateIsTriedAgainByItself() async {
+    let bench = await PathBench()
+    await bench.host.setEnabled(false)
+    bench.scrolling.forbidOpening(true)
+    await bench.host.setEnabled(true)
+    bench.host.settle()
+    bench.host.settle()
+    #expect(bench.scrollProblem != nil)
+    bench.clock.advance(toMs: bench.clock.nowMs + 2100)
+    bench.host.settle()
+    #expect(bench.scrollProblem != nil)
+    bench.scrolling.forbidOpening(false)
+    bench.clock.advance(toMs: bench.clock.nowMs + 2100)
+    bench.host.settle()
+    #expect(bench.scrolling.isOpen)
+    #expect(bench.scrollProblem == nil)
+    bench.host.shutDown()
+  }
+
+  @Test func itIsNotTriedForEver() async {
+    let bench = await PathBench()
+    await bench.host.setEnabled(false)
+    bench.scrolling.forbidOpening(true)
+    await bench.host.setEnabled(true)
+    bench.host.settle()
+    for _ in 1...5 {
+      bench.clock.advance(toMs: bench.clock.nowMs + 2100)
+      bench.host.settle()
+    }
+    bench.scrolling.forbidOpening(false)
+    bench.clock.advance(toMs: bench.clock.nowMs + 60_000)
+    bench.host.settle()
+    #expect(!bench.scrolling.isOpen)
+    #expect(bench.scrollProblem != nil)
+    await bench.host.openScrollGateAgain()
+    #expect(bench.scrolling.isOpen)
+    bench.host.shutDown()
+  }
+
+  @Test func aHostThatIsFreedClosesEverything() async throws {
+    let (touches, scrolling) = (PlayedTouches.Player(), MadeUpTap.Player())
+    var host: Host? = Host(
+      makeCore: { try GestureCore(settings: PathBench.settings) }, runAction: { _, _, _ in },
+      scrollGate: ScrollGate(makeTap: { MadeUpTap(player: scrolling) }))
+    await host?.register(PlayedTouches(player: touches, needs: .heldBack))
+    await host?.setEnabled(true)
+    host?.settle()
+    host?.settle()
+    #expect(scrolling.isOpen)
+    host = nil
+    for _ in 1...200 where scrolling.isOpen { try await Task.sleep(for: .milliseconds(10)) }
+    #expect(!scrolling.isOpen)
   }
 }

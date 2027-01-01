@@ -88,7 +88,11 @@ struct AppPage: View {
   private var loginHelp: String {
     if let problem = model.loginProblem { return "macOS refused: \(problem)" }
     return switch model.loginState {
-    case .notHere: "Only if Input Manager is in the Applications folder. Move it there first."
+    case .notHere:
+      """
+      Only if Input Manager is in /Applications, the folder that all users of this Mac share. \
+      Move it there first.
+      """
     case .offInSystemSettings: "Switched off in System Settings, under Login Items."
     case .on, .off: "Input Manager starts by itself."
     }

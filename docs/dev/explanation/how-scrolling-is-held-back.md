@@ -49,8 +49,8 @@ If only swipes with three fingers do something, four fingers hold back nothing w
 - **Each block carries its own end.** The gate compares it with the clock for each event. Nobody has to tell it that a block is over, so it also ends while the Host, the core or an action hangs. *Example:* The Host hangs in the middle of the swipe above, right after the report at 96. Scrolling is free at 1096.
 - **The end counts from the touch,** not from the moment the Host got to it. A Host that wakes up late holds back nothing for old touches.
 - **The app is killed:** macOS takes the gate away with it.
-- **macOS finds the gate too slow** and switches it off. Scrolling is free from then on. The app switches the gate on again and counts. The third time within a minute, or the sixth within a day, it closes the gate for good, and the menu says so. Turning Enabled off and on tries again.
-- **The permission is taken away.** The app looks every 3 to 4 seconds and closes the gate. It also looks before it switches the gate on again. Once the permission is back, so is the gate.
+- **macOS finds the gate too slow** and switches it off. Scrolling is free from then on. The app switches the gate on again and counts. The third time within a minute, or the sixth within 24 hours, it closes the gate for good, and the panel says so. "Try Again" opens it. The hours count only while the Mac is awake, and the count begins anew after sleep, because the gate is opened anew then.
+- **The permission is taken away.** The app looks every 3 to 4 seconds and closes the gate. It also looks before it switches the gate on again. Once the permission is back, so is the gate. If macOS still refuses it then, the Host tries four times more, 2 seconds apart.
 
 ## Turning the mouse wheel around
 macOS has one setting, "Natural scrolling", for trackpad and mouse together. The Mouse module turns the wheel back while that setting is on. The gate does the turning, because a second place in the way of scrolling would cost time twice.

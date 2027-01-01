@@ -24,12 +24,14 @@ final class Permission {
   /// scrolling of the Mac.
   func check() {
     if timer == nil {
-      let timer = Timer.scheduledTimer(withTimeInterval: everyS, repeats: true) {
+      let timer = Timer(timeInterval: everyS, repeats: true) {
         [weak self] _ in
         MainActor.assumeIsolated { self?.check() }
       }
       // Lets macOS do it together with other work, which saves energy.
       timer.tolerance = everyS / 3
+      // Also while a menu is open.
+      RunLoop.main.add(timer, forMode: .common)
       self.timer = timer
     }
     let granted = isTrusted()

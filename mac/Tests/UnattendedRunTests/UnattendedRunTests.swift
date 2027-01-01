@@ -89,6 +89,14 @@ struct TestWindowTests {
     #expect(!window.isOnlyTestFile([URL(filePath: "/tmp/test.txt"), nil]))
     #expect(!window.isOnlyTestFile([]))
   }
+
+  @Test func onlyCommandSIsSave() {
+    #expect(TestWindow.isSave(key: "S", modifiers: 0))
+    // ⇧⌘S, such as "Duplicate", and an item without a shortcut.
+    #expect(!TestWindow.isSave(key: "S", modifiers: 1))
+    #expect(!TestWindow.isSave(key: "W", modifiers: 0))
+    #expect(!TestWindow.isSave(key: nil, modifiers: nil))
+  }
 }
 
 struct WholeWayTests {

@@ -58,7 +58,11 @@ While it runs, a developer tool stands in for `~/Applications/Input Manager.app`
 
 Only one run can go on at a time.
 
-If you stop the script by hand, TextEdit or its test file may stay open.
+## If TextEdit stays open
+At the end the run saves the test file and quits TextEdit, but only if the test window is its only one. If you opened another document meanwhile, or stopped the script by hand, TextEdit stays open. It may also ask whether to keep the changes. Then:
+
+1. Close the window named `input-manager-test-…`. If TextEdit asks, choose to delete it or not to save it: nothing in it is yours.
+2. Quit TextEdit, or the next run does not start.
 
 ## If the clipboard matters to you
 Everything on it is held in memory during the run and given back at the end. If the tool is killed in the middle, it is lost.
