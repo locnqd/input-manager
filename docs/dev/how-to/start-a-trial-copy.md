@@ -16,7 +16,8 @@ A second icon appears in the menu bar. Both modules say "Off" in its panel. Ctrl
 
 - **Do not switch on "Trackpad gestures" there** while the installed app runs: each gesture would act twice.
 - "Run in 2 Seconds", on the page "App", presses real keys also while the modules are off.
-- A mistyped option ends the app with a message, before it looks at any settings.
+- Nearly every mistyped option ends the app with a message, before it looks at any settings. **One can slip through: one hyphen, then a capital letter, a digit or an underscore, such as `-SetingsFldr`.** macOS gives apps options like that, so the app stops them only if they contain "setting" or "folder". It then starts with your real settings, or says "Input Manager is open already" if the installed app runs.
+- To see which settings a copy uses, look at "Settings file" on the page "App" of its window. The log does not name the folder.
 - A trial copy takes nothing over from MacGesture and does not open at login.
 
 There is no way to give it made-up touches by hand. Tests do that with `ModelBench` in `mac/Tests/AppTests/`, and [Run unattended](run-unattended.md) does it with real keys.
